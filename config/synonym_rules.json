@@ -1,0 +1,34 @@
+{
+  "version": "1.0",
+  "equivalent_terms": [
+    ["optimization", "optimisation"],
+    ["modeling", "modelling"],
+    ["behavior", "behaviour"],
+    ["characterization", "characterisation"],
+    ["color", "colour"],
+    ["machine learning", "ML", "机器学习"],
+    ["artificial intelligence", "AI", "人工智能"],
+    ["natural language processing", "NLP", "自然语言处理"],
+    ["systematic review", "系统综述"],
+    ["meta-analysis", "meta analysis", "荟萃分析"],
+    ["randomized controlled trial", "randomised controlled trial", "RCT", "随机对照试验"],
+    ["finite element method", "FEM", "有限元法"],
+    ["density functional theory", "DFT", "密度泛函理论"],
+    ["molecular dynamics", "MD", "分子动力学"],
+    ["scanning electron microscopy", "SEM", "扫描电子显微镜"],
+    ["transmission electron microscopy", "TEM", "透射电子显微镜"],
+    ["X-ray diffraction", "XRD", "X射线衍射"],
+    ["principal component analysis", "PCA", "主成分分析"],
+    ["life cycle assessment", "LCA", "生命周期评价"],
+    ["remote sensing", "遥感"],
+    ["renewable energy", "可再生能源"]
+  ],
+  "expansion_rules": [
+    "Use context-specific technical terms from the supplied question and observed records.",
+    "Apply equivalent terms within a single concept group with OR; combine distinct required concepts with AND.",
+    "Disambiguate acronyms before expansion and retain each original expression in the trace.",
+    "Separate broader related methods from true synonyms; use a distinct recall round.",
+    "Review spelling, hyphenation, morphology, transliteration, and Chinese/English terms.",
+    "Do not treat terms as evidence until they actually match a supplied field."
+  ]
+}

@@ -1,0 +1,23 @@
+# Deduplication and provenance
+
+## Identity rules
+
+1. Normalize DOI URL prefixes, URL escaping and case. Preserve observed PMID, PMCID and arXiv IDs. Exact shared strong IDs link records.
+2. For absent or differing identifiers, compare NFKC/case-folded alphanumeric title fingerprints, optionally the title before a colon, first-author surname and a year difference of at most one. Distinct conflicting strong IDs require explicit preprint versus published evidence before title-based merging. Missing authors or years require conservative handling.
+3. Choose a well-described formal publication when observed. Keep all variants and conflicts, including year, title, DOI, venue, abstract and snapshot citation counts. A merge links versions. Each field retains the version that supplied it.
+
+Each canonical cluster has a deterministic record_id, sources, field_sources, alternate_ids, versions and conflicts. For ambiguous titles or weak identifiers, inspect the original locations before accepting a cluster. An identifier-only reference has unverified title and abstract.
+
+## Source locations
+
+- JSON uses the relative input filename and a path such as $.message.items[0].
+- JSONL uses a line number and nested path. CSV/TSV uses the original row. RIS/BibTeX and labeled text use line numbers.
+- XML uses its parsed element path. PDF uses extraction method and page/metadata location. Heuristic titles require checking against actual page text.
+- Retained reference edges retain their original locations and resolved cluster IDs. An unresolved target is still an observed edge, with unknown bibliographic identity.
+- Each query match has round and query ID, matched terms and score. Excerpts bind to concrete field_sources. Every source occurrence in a cluster survives merging.
+
+## Local incremental imports
+
+Compare normalized identities from explicit existing/imported/baseline and incoming/new/delta/staged states. Report overlap separately from new-to-local-baseline identities. Staged entries remain staged until evidence says they were imported. Unknown labels or absent states do not imply new. No changes are made to the input library.
+
+Relevance, evidence and bibliographic identity are distinct. Use actual title/abstract excerpts for decisions, preserve conflicts, and report missing metadata and ambiguity.

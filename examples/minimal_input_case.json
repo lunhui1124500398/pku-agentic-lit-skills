@@ -1,0 +1,26 @@
+{
+  "example_only": true,
+  "case_id": "synthetic-minimal",
+  "research_question": "How does synthetic ceramic thermal modelling estimate conductivity?",
+  "papers": [
+    {
+      "title": "Synthetic ceramic thermal modelling",
+      "authors": ["Example Author"],
+      "year": 2024,
+      "venue": "Synthetic Example Journal",
+      "abstract": "Synthetic demonstration of estimating ceramic conductivity."
+    }
+  ],
+  "output_contract": {
+    "case_id": "string",
+    "status": "string",
+    "candidates": "array",
+    "ranked_results": "array",
+    "sources": "array",
+    "query_trace": "array",
+    "dedup_clusters": "array",
+    "incremental_state": "object",
+    "change_records": "array",
+    "uncertainty": "array"
+  }
+}
