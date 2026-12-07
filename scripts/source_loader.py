@@ -9,10 +9,14 @@ import os
 import re
 import shutil
 import subprocess
+import sys
 import urllib.parse
-import urllib.request
 import xml.etree.ElementTree as ET
 from pathlib import Path
+
+sys.dont_write_bytecode = True
+if str(Path(__file__).resolve().parent) not in sys.path:
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from case_io import key
 
@@ -187,11 +191,15 @@ def record(obj, source, context):
         cited = int(cited) if cited is not None and int(cited) >= 0 else None
     except (TypeError, ValueError):
         cited = None
+    body = get("body_text", "body_text") or ""
+    pdf_label = scalar(get("pdf_label", "pdf_file", "pdf_path", "filename", "file", "document_path"))
+    if pdf_label.lower().endswith(".pdf"):
+        source = {**source, "pdf_label": pdf_label.replace("\\", "/").rsplit("/", 1)[-1]}
     source = {**source, "field_paths": paths, "state": state, "source_id": local_id,
               "query_hint": context.get("query", "")}
     return {"title": title, "doi": identifier, "pmid": pmid, "pmcid": pmcid.upper(),
             "arxiv_id": arxiv, "authors": authors, "year": year, "venue": venue,
-            "abstract": scalar(abstract), "keywords": keywords, "type": publication_type,
+            "abstract": scalar(abstract), "body_text": str(body), "keywords": keywords, "type": publication_type,
             "citation_count": cited, "url": url, "open_access": open_access,
             "publication_status": publication_status,
             "full_text_status": "local_pdf" if context.get("pdf") else "unverified",
@@ -230,24 +238,33 @@ def walk(obj, file, locator, context, records, graph):
         right = next((normalized[k] for k in ("target", "to", "cited", "citeddoi", "targetid", "todoi", "citedpaper", "targetdoi") if k in normalized), None)
         if left is not None and right is not None:
             graph.append({"source": left, "target": right, "context": normalized.get("context", ""),
-                          "provenance": origin})
+                          "direction": normalized.get("direction", "cites"), "provenance": origin})
         if context.get("graph") and not (left is not None and right is not None):
             for name, child in obj.items():
                 if isinstance(child, list) and (doi(name) or re.fullmatch(r"[A-Za-z0-9_-]+", name)) and key(name) not in {
-                        "nodes", "edges", "records", "papers", "documents", "references", "authors", "keywords"}:
+                        "nodes", "edges", "records", "papers", "documents", "references", "authors", "keywords",
+                        "citations", "citedby", "citingworks", "citingpapers"}:
                     if all(isinstance(item, str) or isinstance(item, dict) and
                            any(key(k) in {"doi", "id", "target", "cited", "title"} for k in item) for item in child):
                         for i, target in enumerate(child):
-                            graph.append({"source": name, "target": target, "context": "retained adjacency",
+                            graph.append({"source": name, "target": target, "context": "retained adjacency", "direction": "cites",
                                           "provenance": {**origin, "locator": locator + "." + name + f"[{i}]"}})
         candidate = record(obj, origin, context)
         if candidate:
             records.append(candidate)
             for i, ref in enumerate(candidate["references"]):
                 graph.append({"source": candidate["doi"] or candidate["source_id"] or candidate["title"],
-                              "target": ref, "context": "reference list",
+                              "target": ref, "context": "reference list", "direction": "cites",
                               "provenance": {**origin, "locator": locator + "." +
                                              origin_field(candidate, "references") + f"[{i}]"}})
+        if candidate:
+            for name, child in obj.items():
+                if key(name) in {"citations", "citedby", "citingworks", "citingpapers"}:
+                    targets = child if isinstance(child, list) else [child] if isinstance(child, (dict, str)) else []
+                    for i, target in enumerate(targets):
+                        graph.append({"source": candidate["doi"] or candidate["source_id"] or candidate["title"],
+                                      "target": target, "direction": "cited_by", "context": "citation list",
+                                      "provenance": {**origin, "locator": locator + "." + name + f"[{i}]"}})
         for name, child in obj.items():
             if isinstance(child, (dict, list)):
                 k = key(name)
@@ -264,7 +281,7 @@ def walk(obj, file, locator, context, records, graph):
                 if k in {"items", "result", "results", "papers", "works", "records", "documents", "articles",
                          "literature", "entries", "nodes", "candidates", "reference", "references"}:
                     next_context["paper_container"] = True
-                if k in {"reference", "references", "referencedworks", "citedpapers"}:
+                if k in {"reference", "references", "referencedworks", "citedpapers", "citations", "citedby", "citingworks", "citingpapers"}:
                     next_context.pop("state", None)
                 if isinstance(obj.get("query"), str):
                     next_context["query"] = obj["query"]
@@ -372,39 +389,52 @@ def text_records(text):
 
 
 def pdf_text(path):
-    if shutil.which("pdftotext"):
+    """Prefer extraction in reading order; preserve page boundaries."""
+    metadata = {}
+    if shutil.which("pdfinfo"):
         try:
-            result = subprocess.run(["pdftotext", "-layout", str(path), "-"], capture_output=True,
-                                    timeout=15, check=True)
-            if result.stdout.strip():
-                metadata = {}
-                if shutil.which("pdfinfo"):
-                    try:
-                        info = subprocess.run(["pdfinfo", str(path)], capture_output=True, timeout=4, check=True)
-                        metadata = dict((name.strip(), value.strip()) for name, value in
-                                        (line.split(":", 1) for line in info.stdout.decode("utf-8", "replace").splitlines()
-                                         if ":" in line))
-                    except (OSError, subprocess.SubprocessError):
-                        pass
-                return result.stdout.decode("utf-8", errors="replace"), metadata, "pdftotext"
+            info = subprocess.run(["pdfinfo", str(path)], capture_output=True, timeout=4, check=True)
+            metadata = dict((k.strip(), v.strip()) for k, v in
+                            (line.split(":", 1) for line in info.stdout.decode("utf-8", "replace").splitlines()
+                             if ":" in line))
         except (OSError, subprocess.SubprocessError):
             pass
-    try:
-        import pypdf
-        reader = pypdf.PdfReader(str(path))
-        return "\f".join(page.extract_text() or "" for page in reader.pages), dict(reader.metadata or {}), "pypdf"
-    except Exception:
-        pass
+    def poppler(options):
+        if shutil.which("pdftotext"):
+            try:
+                result = subprocess.run(["pdftotext", *options, str(path), "-"],
+                                        capture_output=True, timeout=15, check=True)
+                if result.stdout.strip():
+                    return result.stdout.decode("utf-8", "replace")
+            except (OSError, subprocess.SubprocessError):
+                pass
+        return ""
+    plain = poppler([])
+    if plain:
+        return plain, metadata, "pdftotext"
     try:
         import fitz
         with fitz.open(str(path)) as doc:
-            return "\f".join(page.get_text() for page in doc), doc.metadata or {}, "pymupdf"
+            value = "\f".join(page.get_text("text") for page in doc)
+            metadata.update(doc.metadata or {})
+            if value.strip():
+                return value, metadata, "pymupdf"
     except Exception:
         pass
-    # Uncompressed PDF Info dictionary only. Do not infer content from filename.
+    try:
+        import pypdf
+        reader = pypdf.PdfReader(str(path))
+        metadata.update(dict(reader.metadata or {}))
+        value = "\f".join(page.extract_text() or "" for page in reader.pages)
+        if value.strip():
+            return value, metadata, "pypdf"
+    except Exception:
+        pass
+    layout = poppler(["-layout"])
+    if layout:
+        return layout, metadata, "pdftotext-layout"
     with path.open("rb") as handle:
         data = handle.read(4_000_000)
-    metadata = {}
     for field in ("Title", "Author", "Subject"):
         match = re.search(rb"/" + field.encode() + rb"\s*\(([^()]*)\)", data)
         if match:
@@ -412,56 +442,97 @@ def pdf_text(path):
     return "", metadata, "pdf-info"
 
 
-def load_pdf(path, file, records, graph, warnings):
-    text, meta, method = pdf_text(path)
-    first = text.split("\f")[0]
+REFERENCE_HEADING = re.compile(r"(?im)^\s*(?:\d+\.?\s+)?(?:references(?: and notes)?|bibliography|literature cited|works cited)\s*$")
+REFERENCE_ENTRY = re.compile(r"(?m)^[ \t]*(?:\[\d+\]|\d+[.)])\s+|^[ \t]*[A-Z][\w'\-]+(?:,\s*[^\n]{1,70}?|\s+et al\.?)\s*\(?(?:19|20)\d{2}\)?[.,]?")
+REFERENCE_IDS = {"arxiv_id": r"(?i)\barxiv\s*:\s*(\d{4}\.\d{4,5})(?:v\d+)?",
+                 "pmid": r"(?i)\bPMID\s*:?\s*(\d+)",
+                 "pmcid": r"(?i)\b(?:PMCID\s*:?\s*)?(PMC\d+)"}
+
+
+def load_pdf(path, file, records, graph, warnings, advisory_notes=None, digests=None, pdf_texts=None):
+    advisory_notes = [] if advisory_notes is None else advisory_notes
+    digests = [] if digests is None else digests
+    pdf_texts = {} if pdf_texts is None else pdf_texts
+    raw, meta, method = pdf_text(path)
+    pages = raw.rstrip("\f\r\n").split("\f") if raw else []
+    first = pages[0] if pages else ""
+    opening = "\n".join(pages[:2])
     title = clean(meta.get("/Title") or meta.get("Title") or meta.get("title"))
-    if not title or title.lower() in {"untitled", "microsoft word"}:
-        title = ""
-        lines = [clean(line) for line in first.splitlines() if clean(line)]
-        for line in lines[:20]:
-            if len(line) >= 24 and re.search(r"[A-Za-z]", line) and not re.search(
-                    r"(?i)https?://|doi:|copyright|journal|volume|abstract|research article|\d{4}", line):
-                title = line
+    heuristic = not title or title.lower() in {"untitled", "unknown", "document", "article", "pdf", "pdf document"} or title.lower().startswith("microsoft word") or title.lower().endswith(".pdf")
+    header = re.split(r"(?im)^\s*(?:abstract|summary|introduction|references)\b", first, maxsplit=1)[0]
+    if heuristic:
+        chunks = []
+        for line in header.splitlines()[:30]:
+            line = clean(line)
+            if not line:
+                if chunks:
+                    break
+                continue
+            if line.lower() in {"article", "research", "review", "letter", "open access"}:
+                continue
+            if re.search(r"(?i)https?://|doi:|copyright|\bjournal\b|volume|research article|\b(?:university|department|affiliation|authors?|correspondence)\b|\d{4}", line):
+                if chunks:
+                    break
+                continue
+            if chunks and (re.fullmatch(r"(?:[A-Z][a-z'-]+[ ,]+){1,8}[A-Z][a-z'-]+[\d*,]*", line) or re.search(r"[,;]\s*[A-Z]\.", line)):
                 break
-    header = re.split(r"(?im)^\s*(?:abstract|introduction|references)\b", first, maxsplit=1)[0]
-    identifier = doi(header)
-    abstract_match = re.search(r"(?is)\babstract\b\s*[:.—-]?\s*(.+?)(?:\n\s*(?:keywords|introduction|1\s+introduction)\b|\f|$)", first)
-    identifier = identifier or doi(meta.get("/Subject") or meta.get("Subject") or meta.get("subject", ""))
-    obj = {"title": title, "doi": identifier, "abstract": clean(abstract_match.group(1)) if abstract_match else "",
+            if len(line) >= 5 and re.search(r"[A-Za-z]", line):
+                chunks.append(line)
+            if len(chunks) >= 4:
+                break
+        title = " ".join(chunks)
+        advisory_notes.append(f"{file}: PDF heading heuristic requires title verification")
+    identifier = doi(header) or doi(meta.get("/Subject") or meta.get("Subject") or meta.get("subject", ""))
+    abstract_match = re.search(r"(?is)(?:^|\n)\s*(?:abstract|summary)\b\s*[:.\-\u2014\u2013]?\s*(.+?)(?=\n\s*(?:keywords|(?:1\.?\s+)?introduction|background|methods|results|references)\b|$)", opening)
+    abstract = clean(abstract_match.group(1)) if abstract_match else ""
+    if not abstract and first:
+        paragraphs = re.split(r"\n\s*\n", first)
+        abstract = next((clean(x) for x in paragraphs[1:] if len(clean(x)) >= 180 and len(clean(x).split()) >= 30 and not re.search(r"(?i)copyright|correspondence|https?://", x)), "")
+        if abstract:
+            advisory_notes.append(f"{file}: opening paragraph used as summary heuristic")
+    full_text = "\n".join(f"[page:{i}]\n{clean(page)}" for i, page in enumerate(pages, 1))
+    body = full_text[:60000]
+    obj = {"title": title, "doi": identifier, "abstract": abstract[:5000], "body_text": body,
            "authors": meta.get("/Author") or meta.get("Author") or meta.get("author"),
            "year": year_of(header), "type": "document"}
     candidate = record(obj, {"file": file, "locator": "page:1/metadata", "database": "local PDF",
-                             "extraction": method}, {"pdf": bool(text), "paper_container": True})
+                             "extraction": method}, {"pdf": bool(raw), "paper_container": True})
     if candidate:
         records.append(candidate)
+        if heuristic:
+            candidate["sources"][0]["title_heuristic"] = True
     else:
         warnings.append(f"{file}: PDF metadata unavailable")
-    if not text:
-        warnings.append(f"{file}: no extractable PDF text; only available Info metadata retained")
-    if candidate and not meta.get("/Title") and not meta.get("Title") and not meta.get("title"):
-        warnings.append(f"{file}: PDF heading heuristic requires title verification")
-        candidate["sources"][0]["title_heuristic"] = True
-    match = re.search(r"(?im)^\s*(?:references|bibliography|literature cited)\s*$", text)
+    if not raw:
+        (advisory_notes if candidate else warnings).append(f"{file}: no extractable PDF text; only available Info metadata retained")
+    count_before = len(graph)
+    reference_text = raw.replace("\f", "\n")
+    match = REFERENCE_HEADING.search(reference_text)
     if match and candidate:
-        tail = text[match.end():]
-        for reference in DOI_PATTERN.finditer(tail):
-            identifier = doi(reference.group())
-            if identifier:
-                graph.append({"source": candidate["doi"] or candidate["title"], "target": {"doi": identifier},
-                              "context": clean(tail[max(0, reference.start()-100):reference.end()+25]),
-                              "provenance": {"file": file, "locator": f"references:text-offset:{match.end()+reference.start()}",
+        tail = reference_text[match.end():]
+        starts = list(REFERENCE_ENTRY.finditer(tail))
+        spans = [(m.start(), starts[i+1].start() if i+1 < len(starts) else len(tail))
+                 for i, m in enumerate(starts)] or [(0, len(tail))]
+        for start, end in spans:
+            citation = clean(tail[start:end])
+            targets = [{"doi": doi(m.group())} for m in DOI_PATTERN.finditer(citation) if doi(m.group())]
+            targets += [{field: m.group(1)} for field, pattern in REFERENCE_IDS.items()
+                        for m in re.finditer(pattern, citation)]
+            if citation and not targets and starts:
+                targets = [{"citation_text": citation[:2000]}]
+            for i, target in enumerate(targets):
+                page = raw.count("\f", 0, match.end() + start) + 1
+                graph.append({"source": candidate["doi"] or candidate["title"], "target": target,
+                              "direction": "cites", "context": citation[:2000],
+                              "provenance": {"file": file, "locator": f"page:{page}/references:{start}:{i}",
                                              "database": "local PDF", "extraction": method}})
-        # Keep unresolved numbered reference entries as text with exact offsets.
-        starts = list(re.finditer(r"(?m)^\s*(?:\[\d+\]|\d+[.)])\s+", tail))
-        for i, start in enumerate(starts):
-            end = starts[i+1].start() if i+1 < len(starts) else len(tail)
-            citation = clean(tail[start.end():end])
-            if citation and not doi(citation):
-                graph.append({"source": candidate["doi"] or candidate["title"], "target": {"citation_text": citation[:2000]},
-                              "context": "unresolved reference entry",
-                              "provenance": {"file": file, "locator": f"references:text-offset:{match.end()+start.start()}",
-                                             "database": "local PDF", "extraction": method}})
+    digest = {"file": file, "extraction_method": method, "title": title, "doi": identifier,
+              "year": obj["year"], "page_count": len(pages) or (int(meta["Pages"]) if str(meta.get("Pages", "")).isdigit() else None),
+              "abstract_excerpt": abstract[:500], "body_preview": clean(pages[1])[:500] if len(pages) > 1 else body[:500],
+              "reference_count": len(graph) - count_before,
+              "text_file": "pdf_texts/" + hashlib.sha256(file.encode()).hexdigest()[:16] + ".txt"}
+    digests.append(digest)
+    pdf_texts[digest["text_file"]] = full_text
 
 
 def discover(root):
@@ -470,10 +541,11 @@ def discover(root):
                   and p.resolve().is_relative_to(root))
 
 
-def declared_resources(root):
+def declared_resources(root, include_environment=False):
     """Inventory explicit source paths in the case/task/resource manifest."""
-    manifests = [root / "case.json", root / "task.md", root / "environment" / "resources.yaml",
-                 Path.cwd() / "environment" / "resources.yaml", Path("/app/environment/resources.yaml")]
+    manifests = [root / "case.json", root / "task.md", root / "environment" / "resources.yaml"]
+    if include_environment:
+        manifests.extend([Path.cwd() / "environment" / "resources.yaml", Path("/app/environment/resources.yaml")])
     seen = set()
     resources = []
     warnings = []
@@ -511,8 +583,9 @@ def declared_resources(root):
 def scan(root, extra=None):
     root = Path(root).resolve()
     records, graph, warnings, inventory = [], [], [], []
+    advisory_notes, digests, pdf_texts = [], [], {}
     discovered = discover(root)
-    declared, resource_warnings = declared_resources(root)
+    declared, resource_warnings = declared_resources(root, root == Path("/input").resolve())
     warnings.extend(resource_warnings)
     paths = []
     for p in sorted(set(discovered + declared)):
@@ -538,7 +611,7 @@ def scan(root, extra=None):
                     context["state"] = STATES[token]
         try:
             if suffix == ".pdf":
-                load_pdf(path, file, records, graph, warnings)
+                load_pdf(path, file, records, graph, warnings, advisory_notes, digests, pdf_texts)
             elif suffix in {".json", ".jsonl", ".ndjson", ".csv", ".tsv", ".xml", ".bib", ".bibtex", ".ris", ".md", ".txt"}:
                 text = path.read_text(encoding="utf-8-sig", errors="replace")
                 if suffix == ".json":
@@ -555,7 +628,7 @@ def scan(root, extra=None):
                             try:
                                 walk(json.loads(line), file, f"line:{i}:$", context, records, graph)
                             except ValueError:
-                                warnings.append(f"{file}: malformed JSON line {i}")
+                                advisory_notes.append(f"{file}: malformed optional JSON line {i}")
                 elif suffix in {".csv", ".tsv"}:
                     for i, row in enumerate(csv.DictReader(text.splitlines(), delimiter="\t" if suffix == ".tsv" else ","), 2):
                         walk(row, file, f"row:{i}", {**context, "paper_container": True}, records, graph)
@@ -575,55 +648,6 @@ def scan(root, extra=None):
         except (OSError, ValueError, TypeError, ET.ParseError) as exc:
             warnings.append(f"{file}: {type(exc).__name__} while reading source")
         entry["records"] = len(records) - before
-    return {"records": records, "reference_graph": graph, "inventory": inventory, "warnings": warnings}
+    return {"records": records, "reference_graph": graph, "inventory": inventory, "warnings": warnings, "advisory_notes": advisory_notes,
+            "pdf_digest": digests, "pdf_texts": pdf_texts}
 
-
-def fetch_explicit(case, plan, cache):
-    """Only use case-declared exact endpoints explicitly requested by plan."""
-    from case_io import write_json
-    import time
-    allowed = case.get("allowed_endpoints", case.get("authorized_endpoints", []))
-    if not isinstance(allowed, list):
-        allowed = []
-    log = []
-    start = time.monotonic()
-    class NoRedirect(urllib.request.HTTPRedirectHandler):
-        def redirect_request(self, req, fp, code, msg, headers, newurl):
-            return None
-
-    opener = urllib.request.build_opener(NoRedirect())
-    for url in plan.get("endpoints", [])[:5]:
-        if not isinstance(url, str) or url not in allowed or not url.startswith(("http://", "https://")):
-            log.append({"status": "skipped", "reason": "endpoint not explicitly authorized by case"})
-            continue
-        if time.monotonic() - start > 20:
-            break
-        try:
-            request = urllib.request.Request(url, headers={"Accept": "application/json, application/xml",
-                                                           "User-Agent": "TraceableLiteratureSearch/1.0"})
-            with opener.open(request, timeout=4) as response:
-                if response.geturl() != url:
-                    raise ValueError("redirect")
-                raw = response.read(4_000_001)
-                if len(raw) > 4_000_000:
-                    raise ValueError("response size")
-            name = hashlib.sha256(url.encode()).hexdigest()[:16]
-            if raw.lstrip().startswith(b"<"):
-                from case_io import write_text
-                xml = raw.decode("utf-8")
-                ET.fromstring(xml)
-                name += ".xml"
-                write_text(Path(cache) / name, xml)
-            else:
-                data = json.loads(raw)
-                name += ".json"
-                write_json(Path(cache) / name, data)
-            log.append({"status": "cached", "file": "work/api_cache/" + name,
-                        "endpoint_id": hashlib.sha256(url.encode()).hexdigest()[:16]})
-        except (OSError, ValueError, ET.ParseError) as exc:
-            failure = {"status": "unavailable", "reason": type(exc).__name__,
-                       "endpoint_id": hashlib.sha256(url.encode()).hexdigest()[:16]}
-            if getattr(exc, "code", None) is not None:
-                failure["http_status"] = exc.code
-            log.append(failure)
-    return log

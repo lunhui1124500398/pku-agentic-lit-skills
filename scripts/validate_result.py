@@ -2,6 +2,8 @@
 from __future__ import annotations
 
 import argparse
+import json
+import re
 import sys
 from pathlib import Path
 
@@ -24,7 +26,7 @@ def validate_result(case, result, canonical, indexed, aliases=None):
     known_dois = {r["doi"] for r in records if r["doi"]}
     known_titles = {fingerprint(r["title"]) for r in records if r["title"]}
     source_keys = {(s["file"], s["locator"]): r for r in records for s in r["sources"]}
-    graph_keys = {(e["provenance"]["file"], e["provenance"]["locator"]) for e in indexed["reference_graph"]}
+    graph_keys = {(e["provenance"]["file"], e["provenance"]["locator"]): e for e in indexed["reference_graph"]}
     paper_title_keys = {"title", "papertitle", "documenttitle", "canonicaltitle"}
     doi_keys = {"doi", "canonicaldoi", "doiurl"}
     checked = 0
@@ -66,10 +68,16 @@ def validate_result(case, result, canonical, indexed, aliases=None):
             else:
                 local.append(source_keys[pair])
         for field in ("title", "doi", "pmid", "pmcid", "arxiv_id", "authors", "year", "venue",
-                      "abstract", "type", "citation_count", "url", "open_access", "publication_status"):
+                      "abstract", "body_text", "keywords", "type", "citation_count", "url", "open_access", "publication_status"):
             value = candidate.get(field)
             if value is not None and value != "" and value != [] and not any(r.get(field) == value for r in local):
                 errors.append(f"{rid}: {field} does not occur in cluster sources")
+        for version in candidate.get("versions", []):
+            for source in version.get("sources", []):
+                raw = source_keys.get((source.get("file"), source.get("locator")))
+                if not raw or any(version.get(f) != raw.get(f) for f in
+                                  ("title", "doi", "pmid", "pmcid", "arxiv_id", "year", "venue", "type")):
+                    errors.append(f"{rid}: version metadata does not match its source")
         if candidate.get("doi"):
             for field in ("citation_count", "open_access", "publication_status", "url"):
                 value = candidate.get(field)
@@ -85,13 +93,25 @@ def validate_result(case, result, canonical, indexed, aliases=None):
                 errors.append(f"{rid}: empty evidence or missing source")
                 continue
             for s in evidence_sources:
-                raw = source_keys.get((s.get("file"), s.get("locator")))
-                if raw is None or not normalize(excerpt) in normalize(raw.get(field)):
+                pair = (s.get("file"), s.get("locator"))
+                if field == "reference_context":
+                    edge = graph_keys.get(pair)
+                    if not edge or normalize(excerpt) not in normalize(edge.get("context")):
+                        errors.append(f"{rid}: reference context not observed at claimed edge")
+                    continue
+                raw = source_keys.get(pair)
+                if raw is None or normalize(excerpt) not in normalize(raw.get(field)):
                     errors.append(f"{rid}: evidence not located in claimed source field")
+                    continue
+                if field == "body_text" and evidence.get("locator"):
+                    page = re.search(r"\[" + re.escape(evidence["locator"]) + r"\].*?(?=\[page:\d+\]|$)", raw[field], re.S)
+                    if not page or normalize(excerpt) not in normalize(page.group()):
+                        errors.append(f"{rid}: body evidence page locator mismatch")
     for edge in canonical.get("reference_graph", []):
         origin = edge.get("provenance", {})
-        if (origin.get("file"), origin.get("locator")) not in graph_keys:
-            errors.append("Unverified retained-reference location")
+        raw = graph_keys.get((origin.get("file"), origin.get("locator")))
+        if not raw or any(edge.get(f) != raw.get(f) for f in ("source", "target", "context", "direction")):
+            errors.append("Unverified retained-reference location or content")
     case_id = case.get("case_id", case.get("id", case.get("input_id", "")))
     if result.get("case_id", case_id) != case_id or canonical.get("case_id") != case_id:
         errors.append("case_id mismatch")
@@ -115,7 +135,7 @@ def main():
     report = validate_result(read_json(args.case), result, canonical, indexed,
                              aliases if isinstance(aliases, dict) else {})
     write_json(out / "validation.json", report)
-    print(report)
+    print(json.dumps(report, ensure_ascii=False))
     sys.exit(0 if report["valid"] else 1)
 
 

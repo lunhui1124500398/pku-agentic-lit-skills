@@ -1,7 +1,6 @@
 {
-  "example_only": true,
   "case_id": "synthetic-minimal",
-  "status": "partial",
+  "status": "success",
   "candidates": [
     {
       "title": "Synthetic ceramic thermal modelling",
@@ -16,6 +15,7 @@
       "venue": "Synthetic Example Journal",
       "abstract": "Synthetic demonstration of estimating ceramic conductivity.",
       "keywords": [],
+      "body_text": "",
       "type": "",
       "citation_count": null,
       "url": "",
@@ -208,6 +208,8 @@
       "references": [],
       "source_ids": [],
       "import_states": [],
+      "reference_context": "",
+      "reference_context_sources": [],
       "score": 5.924967,
       "query_matches": [
         {
@@ -351,7 +353,8 @@
       "decision": "borderline",
       "relevance_rationale": "Local lexical or retained-reference match; semantic review pending.",
       "subquestions": [],
-      "rank": 1
+      "rank": 1,
+      "short_id": "C1"
     }
   ],
   "ranked_results": [
@@ -368,6 +371,7 @@
       "venue": "Synthetic Example Journal",
       "abstract": "Synthetic demonstration of estimating ceramic conductivity.",
       "keywords": [],
+      "body_text": "",
       "type": "",
       "citation_count": null,
       "url": "",
@@ -560,6 +564,8 @@
       "references": [],
       "source_ids": [],
       "import_states": [],
+      "reference_context": "",
+      "reference_context_sources": [],
       "score": 5.924967,
       "query_matches": [
         {
@@ -703,7 +709,8 @@
       "decision": "borderline",
       "relevance_rationale": "Local lexical or retained-reference match; semantic review pending.",
       "subquestions": [],
-      "rank": 1
+      "rank": 1,
+      "short_id": "C1"
     }
   ],
   "excluded": [],
@@ -967,6 +974,8 @@
     "unique_candidates": 1,
     "duplicate_records_merged": 0,
     "query_hits": 1,
+    "invalid_decisions": [],
+    "advisory_notes": [],
     "semantic_reviewed": 0,
     "unreviewed": 1,
     "included": 0,
@@ -1025,12 +1034,12 @@
     ]
   },
   "uncertainty": [
-    "示意输出（非正式评测结果）",
     "Coverage is limited to supplied source snapshots and retained graph; no claim of live global coverage or novelty.",
     "Semantic review missing for 1 candidates; provisional lexical ranking retained.",
     "Missing doi: work-975d995e5a736dc9",
     "Unlabeled records have unknown import state; no new-to-baseline assertion for them."
   ],
+  "advisory_notes": [],
   "new_candidates": [],
   "overlap_candidates": [],
   "source_coverage": [
@@ -1045,7 +1054,7 @@
       ]
     }
   ],
-  "search_scope": "provided local inputs and explicitly authorized endpoint responses",
+  "search_scope": "provided local inputs and retained references",
   "subquestions": [
     {
       "id": "Q1",
@@ -1054,5 +1063,6 @@
   ],
   "research_question": "How does synthetic ceramic thermal modelling estimate conductivity?",
   "inclusion_criteria": [],
-  "exclusion_criteria": []
+  "exclusion_criteria": [],
+  "example_only": true
 }

@@ -5,6 +5,12 @@ import hashlib
 import re
 import unicodedata
 from collections import defaultdict
+import sys
+from pathlib import Path
+
+sys.dont_write_bytecode = True
+if str(Path(__file__).resolve().parent) not in sys.path:
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 
 def fingerprint(title):
@@ -13,20 +19,25 @@ def fingerprint(title):
 
 
 def title_keys(title):
-    return {value for value in (fingerprint(title), fingerprint(re.split(r"[:：]", title or "", maxsplit=1)[0]))
-            if len(value) >= 12}
+    full = fingerprint(title)
+    prefix = fingerprint(re.split(r"[:\u2014\u2013-]", title or "", maxsplit=1)[0])
+    return ({full} if full else set()) | ({prefix} if len(prefix) >= 12 else set())
+
+
+def content_words(title):
+    words = re.findall(r"[a-z0-9]+", (title or "").casefold())
+    equivalent = dict(zip(map(str, range(11)), "zero one two three four five six seven eight nine ten".split()))
+    return {equivalent.get(w, w) for w in words if w not in {"a", "an", "the", "of", "in", "on", "with", "using", "and", "for", "to"}}
 
 
 def first_author(record):
     author = (record.get("authors") or [""])[0]
+    words = author.split(",", 1)[0].split()
+    while len(words) > 1 and re.fullmatch(r"[A-Za-z.]{1,3}", words[-1]) and words[-1].rstrip(".").isupper():
+        words.pop()
     if "," in author:
-        author = author.split(",", 1)[0]
-    else:
-        words = author.split()
-        while len(words) > 1 and re.fullmatch(r"[A-Za-z.]{1,3}", words[-1]) and words[-1].rstrip(".").isupper():
-            words.pop()
-        author = words[-1] if words else ""
-    return fingerprint(author)
+        return fingerprint(" ".join(words))
+    return fingerprint(words[-1] if words else "")
 
 
 def preprint(record):
@@ -44,14 +55,22 @@ def identity_keys(record):
 
 
 def title_match(a, b):
-    if not title_keys(a["title"]) & title_keys(b["title"]):
-        return False
     if not first_author(a) or first_author(a) != first_author(b):
         return False
-    if a["year"] is None or b["year"] is None or abs(a["year"] - b["year"]) > 1:
+    cross_version = preprint(a) != preprint(b)
+    formal = b if preprint(a) else a
+    formal_type = (formal.get("type") or "").lower()
+    cross_version = cross_version and (any(x in formal_type for x in ("journal", "conference", "proceedings", "research-article"))
+                                            or bool(formal.get("venue") and formal_type != "document"))
+    if a["year"] is None or b["year"] is None or abs(a["year"] - b["year"]) > (2 if cross_version else 1):
         return False
+    words_a, words_b = content_words(a["title"]), content_words(b["title"])
+    overlap = len(words_a & words_b) / max(1, len(words_a | words_b))
+    similar = bool(title_keys(a["title"]) & title_keys(b["title"]))
+    if cross_version:
+        similar = similar or (len(words_a & words_b) >= 4 and overlap >= .85)
     disjoint = any(a.get(field) and b.get(field) and a[field] != b[field] for field in IDS)
-    return not disjoint or preprint(a) != preprint(b)
+    return similar and (not disjoint or cross_version)
 
 
 def priority(record):
@@ -63,7 +82,7 @@ def priority(record):
 
 
 FIELDS = ("title", "doi", "pmid", "pmcid", "arxiv_id", "authors", "year", "venue", "abstract",
-          "keywords", "type", "citation_count", "url", "open_access", "publication_status", "full_text_status")
+          "keywords", "body_text", "type", "citation_count", "url", "open_access", "publication_status", "full_text_status")
 
 
 def merge(records):
@@ -79,6 +98,14 @@ def merge(records):
     def union(i, j, reason):
         a, b = find(i), find(j)
         if a != b:
+            left = [records[k] for k in range(len(records)) if find(k) == a]
+            right = [records[k] for k in range(len(records)) if find(k) == b]
+            if any(x.get("doi") and y.get("doi") and x["doi"] != y["doi"] and
+                   not preprint(x) and not preprint(y) and
+                   (not reason.startswith("exact ") or
+                    (first_author(x) and first_author(y) and first_author(x) != first_author(y)))
+                   for x in left for y in right):
+                return
             parent[b] = a
             links.append((i, j, reason))
 
@@ -93,9 +120,11 @@ def merge(records):
         for title in title_keys(record["title"]):
             possible.update(titles[title])
             titles[title].append(i)
+        if record["title"]:
+            possible.update(j for j in range(i) if preprint(record) != preprint(records[j]))
         for j in sorted(possible):
             if find(i) != find(j) and title_match(record, records[j]):
-                union(i, j, "title fingerprint + first author + year within one year")
+                union(i, j, "compatible title + first author + publication year")
     # An explicit local import ID may match a unique bibliographic source ID.
     by_source_id = defaultdict(list)
     for i, record in enumerate(records):
@@ -134,7 +163,12 @@ def merge(records):
                 result[field] = observed[0]["value"]
                 field_sources[field] = observed[0]["sources"]
             if len(observed) > 1:
-                conflicts.append({"field": field, "values": observed})
+                conflict = {"field": field, "values": observed}
+                if field in {"title", "year", "abstract", "keywords"} and any(
+                        s["database"] == "local PDF" for v in observed for s in v["sources"]) and any(
+                        s["database"] != "local PDF" for v in observed for s in v["sources"]):
+                    conflict["kind"] = "pdf_json_discrepancy"
+                conflicts.append(conflict)
         # Availability and citation counts describe a specific publication identity.
         if result.get("doi"):
             for field in ("citation_count", "url", "open_access", "publication_status"):
@@ -172,4 +206,23 @@ def merge(records):
                          "canonical_doi": result["doi"], "member_count": len(versions),
                          "merge_reasons": reason, "versions": result["versions"], "conflicts": conflicts,
                          "sources": sources})
+    for result, cluster in zip(merged, clusters):
+        for pdf in records:
+            pdf_sources = [s for s in pdf["sources"] if s["database"] == "local PDF"]
+            if not pdf_sources or not any(s in result["sources"] for s in pdf_sources):
+                continue
+            for label in records:
+                for source in label["sources"]:
+                    if Path(source["file"]).suffix.lower() != ".json":
+                        continue
+                    if not any(Path(s["file"]).with_suffix("") == Path(source["file"]).with_suffix("") or
+                               Path(s["file"]).name == source.get("pdf_label") for s in pdf_sources):
+                        continue
+                    for field in ("title", "year", "doi"):
+                        if pdf.get(field) and label.get(field) and pdf[field] != label[field]:
+                            conflict = {"field": field, "kind": "pdf_json_discrepancy",
+                                        "values": [{"value": pdf[field], "sources": pdf_sources},
+                                                   {"value": label[field], "sources": [source]}]}
+                            if conflict not in result["conflicts"]:
+                                result["conflicts"].append(conflict)
     return merged, clusters

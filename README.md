@@ -1,28 +1,40 @@
-# Traceable Literature Search
+# Traceable Literature Search v2
 
-Harbor Skill for challenge-a2909a72, ARMI:2611.000145v2. Focused on source-bound academic search, evidence-first screening and reproducible local import comparison.
+Offline-first Harbor Skill for Bohrium 5th Academic Efficiency Track Challenge 3.
+It ranks supplied scientific records, searches actual PDF text with page
+locators, links publication versions, reviews retained citations and compares
+organizer-local import states. Every result remains tied to observed sources.
 
-## Quick start
+## Install and verify
 
-Python 3.10+ and supplied materials. See [SKILL.md](SKILL.md) for the runtime protocol, [usage and methods](docs/USAGE_AND_METHODS.md) for reusable workflows, and [minimal call](examples/minimal_call.md) for a purely synthetic example.
+Copy this directory as the Skill directory (Harbor uses /skills/weekly-skill).
+Python 3.10+ is sufficient for metadata and query execution. Optional local
+pdftotext, PyMuPDF or pypdf enables rich PDF extraction. No package installation,
+API credentials or live network access is required.
 
-    python scripts/self_test.py
+From the Skill directory, run:
 
-## Structure
+    python -I -X utf8 scripts/self_test.py
+    python -I -X utf8 scripts/run_dev_benchmark.py
 
-    SKILL.md                       Agent workflow
-    GITHUB_URL.txt                  Public repository reference
-    scripts/
-      case_io.py                    Contract mapping and atomic IO
-      source_loader.py              Local snapshot/document extraction
-      dedup_merge.py                 Version clustering and conflicts
-      query_engine.py                Query execution, ranking and import comparison
-      search_pipeline.py             Init, execute, finalize
-      validate_result.py             Contract and source consistency checks
-      self_test.py                   Synthetic end-to-end verification
-    config/                         Defaults and terminology rules
-    references/                     Mapping and provenance rules
-    docs/                           Usage and methods
-    examples/                       Example-only interface demonstration
+Both emit JSON. The benchmark also writes benchmark/dev_benchmark_metrics.json.
+The benchmark is a development-only public-snapshot ablation with explicit
+labels and does not represent an official Harbor evaluation.
 
-The runtime uses actual input sources. All source locations are retained relative to the input or authorized cache. The optional API path only accepts explicitly case-authorized endpoints. An empty or incomplete result retains its uncertainty. No official evaluation outputs or prepared answers are included.
+## Run a case
+
+Follow [SKILL.md](SKILL.md) for the five-step agent workflow. All CLI paths
+can be overridden for a local input directory. Keep generated work and
+output artifacts outside this distribution and outside the source input tree.
+
+- [Usage and methods](docs/USAGE_AND_METHODS.md) covers commands and ranking.
+- [Field dictionary](docs/field-dictionary.md) describes the JSON interfaces.
+- [Benchmark](docs/benchmark.md) documents the public snapshots and measured metrics.
+- [Limitations](docs/limitations.md) explains scope and failure behavior.
+- [Minimal call](examples/minimal_call.md) shows a synthetic example.
+- [Deduplication and provenance](references/dedup-and-provenance.md) and
+  [contract mapping](references/output-contract-mapping.md) explain tricky cases.
+
+The scripts directory contains source_loader, dedup_merge, query_engine,
+case_io, search_pipeline, validate_result, self_test and run_dev_benchmark.
+The config directory supplies search weights and terminology groups.

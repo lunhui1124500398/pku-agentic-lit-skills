@@ -1,5 +1,5 @@
 {
-  "version": "1.0",
+  "version": "2.0",
   "field_weights": {
     "title": 3.5,
     "abstract": 1.5,
@@ -11,7 +11,8 @@
     "pmid": 5.0,
     "pmcid": 5.0,
     "arxiv_id": 5.0,
-    "reference_context": 0.7
+    "reference_context": 0.7,
+    "body_text": 0.8
   },
   "filters": {
     "year_min": null,

@@ -1,0 +1,1343 @@
+{
+  "development_only": true,
+  "source": "Crossref public REST API snapshot",
+  "message": {
+    "items": [
+      {
+        "DOI": "10.1038/s41586-021-03819-2",
+        "title": [
+          "Highly accurate protein structure prediction with AlphaFold"
+        ],
+        "author": [
+          {
+            "given": "John",
+            "family": "Jumper"
+          },
+          {
+            "given": "Richard",
+            "family": "Evans"
+          },
+          {
+            "given": "Alexander",
+            "family": "Pritzel"
+          },
+          {
+            "given": "Tim",
+            "family": "Green"
+          },
+          {
+            "given": "Michael",
+            "family": "Figurnov"
+          },
+          {
+            "given": "Olaf",
+            "family": "Ronneberger"
+          }
+        ],
+        "published": {
+          "date-parts": [
+            [
+              2021,
+              7,
+              15
+            ]
+          ]
+        },
+        "container-title": [
+          "Nature"
+        ],
+        "type": "journal-article",
+        "is-referenced-by-count": 48102,
+        "URL": "https://doi.org/10.1038/s41586-021-03819-2",
+        "reference": [
+          {
+            "key": "3819_CR10",
+            "doi-asserted-by": "publisher",
+            "first-page": "706",
+            "DOI": "10.1038/s41586-019-1923-7",
+            "volume": "577",
+            "author": "AW Senior",
+            "year": "2020",
+            "unstructured": "Senior, A. W. et al. Improved protein structure prediction using potentials from deep learning. Nature 577, 706–710 (2020).",
+            "journal-title": "Nature"
+          },
+          {
+            "key": "3819_CR44",
+            "doi-asserted-by": "publisher",
+            "first-page": "1496",
+            "DOI": "10.1073/pnas.1914677117",
+            "volume": "117",
+            "author": "J Yang",
+            "year": "2020",
+            "unstructured": "Yang, J. et al. Improved protein structure prediction using predicted interresidue orientations. Proc. Natl Acad. Sci. USA 117, 1496–1503 (2020).",
+            "journal-title": "Proc. Natl Acad. Sci. USA"
+          },
+          {
+            "key": "3819_CR1",
+            "doi-asserted-by": "publisher",
+            "first-page": "667",
+            "DOI": "10.12688/f1000research.25097.1",
+            "volume": "9",
+            "author": "MC Thompson",
+            "year": "2020",
+            "unstructured": "Thompson, M. C., Yeates, T. O. & Rodriguez, J. A. Advances in methods for atomic resolution macromolecular structure determination. F1000Res. 9, 667 (2020).",
+            "journal-title": "F1000Res."
+          },
+          {
+            "key": "3819_CR2",
+            "doi-asserted-by": "publisher",
+            "first-page": "49",
+            "DOI": "10.1016/j.tibs.2014.10.005",
+            "volume": "40",
+            "author": "X-C Bai",
+            "year": "2015",
+            "unstructured": "Bai, X.-C., McMullan, G. & Scheres, S. H. W. How cryo-EM is revolutionizing structural biology. Trends Biochem. Sci. 40, 49–57 (2015).",
+            "journal-title": "Trends Biochem. Sci."
+          },
+          {
+            "key": "3819_CR3",
+            "doi-asserted-by": "publisher",
+            "first-page": "3985",
+            "DOI": "10.1111/febs.12796",
+            "volume": "281",
+            "author": "M Jaskolski",
+            "year": "2014",
+            "unstructured": "Jaskolski, M., Dauter, Z. & Wlodawer, A. A brief history of macromolecular crystallography, illustrated by a family tree and its Nobel fruits. FEBS J. 281, 3985–4009 (2014).",
+            "journal-title": "FEBS J."
+          },
+          {
+            "key": "3819_CR4",
+            "doi-asserted-by": "publisher",
+            "first-page": "923",
+            "DOI": "10.1038/nsb1101-923",
+            "volume": "8",
+            "author": "K Wüthrich",
+            "year": "2001",
+            "unstructured": "Wüthrich, K. The way to NMR structures of proteins. Nat. Struct. Biol. 8, 923–925 (2001).",
+            "journal-title": "Nat. Struct. Biol."
+          }
+        ],
+        "abstract": "<jats:title>Abstract</jats:title>\n                  <jats:p>\n                    Proteins are essential to life, and understanding their structure can facilitate a mechanistic understanding of their function. Through an enormous experimental effort\n                    <jats:sup>1–4</jats:sup>\n                    , the structures of around 100,000 unique proteins have been determined\n                    <jats:sup>5</jats:sup>\n                    , but this represents a small fraction of the billions of known protein sequences\n                    <jats:sup>6,7</jats:sup>\n                    . Structural coverage is bottlenecked by the months to years of painstaking effort required to determine a single protein structure. Accurate computational approaches are needed to address this gap and to enable large-scale structural bioinformatics. Predicting the three-dimensional structure that a protein will adopt based solely on its amino acid sequence—the structure prediction component of the ‘protein folding problem’\n                    <jats:sup>8</jats:sup>\n                    —has been an important open research problem for more than 50 years\n                    <jats:sup>9</jats:sup>\n  "
+      },
+      {
+        "DOI": "10.1038/s41586-019-1923-7",
+        "title": [
+          "Improved protein structure prediction using potentials from deep learning"
+        ],
+        "author": [
+          {
+            "given": "Andrew W.",
+            "family": "Senior"
+          },
+          {
+            "given": "Richard",
+            "family": "Evans"
+          },
+          {
+            "given": "John",
+            "family": "Jumper"
+          },
+          {
+            "given": "James",
+            "family": "Kirkpatrick"
+          },
+          {
+            "given": "Laurent",
+            "family": "Sifre"
+          },
+          {
+            "given": "Tim",
+            "family": "Green"
+          }
+        ],
+        "published": {
+          "date-parts": [
+            [
+              2020,
+              1,
+              15
+            ]
+          ]
+        },
+        "container-title": [
+          "Nature"
+        ],
+        "type": "journal-article",
+        "is-referenced-by-count": 3277,
+        "URL": "https://doi.org/10.1038/s41586-019-1923-7",
+        "reference": [
+          {
+            "key": "1923_CR1",
+            "doi-asserted-by": "crossref",
+            "first-page": "289",
+            "DOI": "10.1146/annurev.biophys.37.092707.153558",
+            "volume": "37",
+            "author": "KA Dill",
+            "year": "2008",
+            "unstructured": "Dill, K. A., Ozkan, S. B., Shell, M. S. & Weikl, T. R. The protein folding problem. Annu. Rev. Biophys. 37, 289–316 (2008).",
+            "journal-title": "Annu. Rev. Biophys."
+          },
+          {
+            "key": "1923_CR2",
+            "first-page": "1042",
+            "volume": "338",
+            "author": "KA Dill",
+            "year": "2012",
+            "unstructured": "Dill, K. A. & MacCallum, J. L. The protein-folding problem, 50 years on. Science 338, 1042–1046 (2012).",
+            "journal-title": "50 years on. Science"
+          },
+          {
+            "key": "1923_CR3",
+            "doi-asserted-by": "crossref",
+            "first-page": "51",
+            "DOI": "10.1002/prot.25407",
+            "volume": "86",
+            "author": "J Schaarschmidt",
+            "year": "2018",
+            "unstructured": "Schaarschmidt, J., Monastyrskyy, B., Kryshtafovych, A. & Bonvin, A. M. J. J. Assessment of contact predictions in CASP12: co-evolution and deep learning coming of age. Proteins 86, 51–66 (2018).",
+            "journal-title": "Proteins"
+          },
+          {
+            "key": "1923_CR4",
+            "doi-asserted-by": "crossref",
+            "first-page": "300",
+            "DOI": "10.1063/1.1749657",
+            "volume": "3",
+            "author": "J Kirkwood",
+            "year": "1935",
+            "unstructured": "Kirkwood, J. Statistical mechanics of fluid mixtures. J. Chem. Phys. 3, 300–313 (1935).",
+            "journal-title": "J. Chem. Phys."
+          }
+        ]
+      },
+      {
+        "DOI": "10.1101/2021.06.14.448402",
+        "title": [
+          "Accurate prediction of protein structures and interactions using a 3-track network"
+        ],
+        "author": [
+          {
+            "given": "Minkyung",
+            "family": "Baek"
+          },
+          {
+            "given": "Frank",
+            "family": "DiMaio"
+          },
+          {
+            "given": "Ivan",
+            "family": "Anishchenko"
+          },
+          {
+            "given": "Justas",
+            "family": "Dauparas"
+          },
+          {
+            "given": "Sergey",
+            "family": "Ovchinnikov"
+          },
+          {
+            "given": "Gyu Rie",
+            "family": "Lee"
+          }
+        ],
+        "published": {
+          "date-parts": [
+            [
+              2021,
+              6,
+              15
+            ]
+          ]
+        },
+        "container-title": [],
+        "type": "posted-content",
+        "is-referenced-by-count": 22,
+        "URL": "https://doi.org/10.1101/2021.06.14.448402",
+        "reference": [
+          {
+            "key": "2021061703401796000_2021.06.14.448402v1.3",
+            "doi-asserted-by": "publisher",
+            "DOI": "10.1073/pnas.1914677117"
+          },
+          {
+            "key": "2021061703401796000_2021.06.14.448402v1.1",
+            "unstructured": "John Jumper , Richard Evans , Alexander Pritzel , Tim Green , Michael Figurnov , Kathryn Tunyasuvunakool , Olaf Ronneberger , Russ Bates , Augustin Žídek , Alex Bridgland , Clemens Meyer , Simon A A Kohl , Anna Potapenko , Andrew J Ballard , Andrew Cowie , Bernardino Romera-Paredes , Stanislav Nikolov , Rishub Jain , Jonas Adler , Trevor Back , Stig Petersen , David Reiman , Martin Steinegger , Michalina Pacholska , David Silver , Oriol Vinyals , Andrew W Senior , Koray Kavukcuoglu , Pushmeet Kohli , Demis Hassabis ., in Fourteenth Critical Assessment of Techniques for Protein Structure Prediction (2020)."
+          },
+          {
+            "key": "2021061703401796000_2021.06.14.448402v1.2",
+            "doi-asserted-by": "publisher",
+            "DOI": "10.1101/2020.07.22.211482"
+          },
+          {
+            "key": "2021061703401796000_2021.06.14.448402v1.4",
+            "doi-asserted-by": "publisher",
+            "DOI": "10.1093/bioinformatics/btq007"
+          },
+          {
+            "key": "2021061703401796000_2021.06.14.448402v1.5",
+            "unstructured": "F. B. Fuchs , D. E. Worrall , V. Fischer , M. Welling , SE(3)-Transformers: 3D Roto-Translation Equivariant Attention Networks. arXiv [cs.LG] (2020), (available at http://arxiv.org/abs/2006.10503)."
+          }
+        ],
+        "abstract": "<jats:title>Abstract</jats:title>\n                <jats:p>DeepMind presented remarkably accurate protein structure predictions at the CASP14 conference. We explored network architectures incorporating related ideas and obtained the best performance with a 3-track network in which information at the 1D sequence level, the 2D distance map level, and the 3D coordinate level is successively transformed and integrated. The 3-track network produces structure predictions with accuracies approaching those of DeepMind in CASP14, enables rapid solution of challenging X-ray crystallography and cryo-EM structure modeling problems, and provides insights into the functions of proteins of currently unknown structure. The network also enables rapid generation of accurate models of protein-protein complexes from sequence information alone, short circuiting traditional approaches which require modeling of individual subunits followed by docking. We make the method available to the scientific community to speed biological research.</jats:p>\n                <jats:sec>\n                  <jats:title>One-Sentence Summary</jats:title>\n                  <jats:p>Accurate protein structure modeling enables r"
+      },
+      {
+        "DOI": "10.1126/science.ade2574",
+        "title": [
+          "Evolutionary-scale prediction of atomic-level protein structure with a language model"
+        ],
+        "author": [
+          {
+            "given": "Zeming",
+            "family": "Lin"
+          },
+          {
+            "given": "Halil",
+            "family": "Akin"
+          },
+          {
+            "given": "Roshan",
+            "family": "Rao"
+          },
+          {
+            "given": "Brian",
+            "family": "Hie"
+          },
+          {
+            "given": "Zhongkai",
+            "family": "Zhu"
+          },
+          {
+            "given": "Wenting",
+            "family": "Lu"
+          }
+        ],
+        "published": {
+          "date-parts": [
+            [
+              2023,
+              3,
+              17
+            ]
+          ]
+        },
+        "container-title": [
+          "Science"
+        ],
+        "type": "journal-article",
+        "is-referenced-by-count": 6613,
+        "URL": "https://doi.org/10.1126/science.ade2574",
+        "reference": [
+          {
+            "key": "e_1_3_3_11_2",
+            "doi-asserted-by": "publisher",
+            "DOI": "10.1038/s41586-019-1923-7"
+          },
+          {
+            "key": "e_1_3_3_12_2",
+            "doi-asserted-by": "publisher",
+            "DOI": "10.1073/pnas.1914677117"
+          },
+          {
+            "key": "e_1_3_3_13_2",
+            "doi-asserted-by": "publisher",
+            "DOI": "10.1038/s41586-021-03819-2"
+          },
+          {
+            "key": "e_1_3_3_14_2",
+            "doi-asserted-by": "publisher",
+            "DOI": "10.1126/science.abj8754"
+          },
+          {
+            "key": "e_1_3_3_31_2",
+            "doi-asserted-by": "publisher",
+            "DOI": "10.1038/s41592-022-01488-1"
+          },
+          {
+            "key": "e_1_3_3_36_2",
+            "doi-asserted-by": "publisher",
+            "DOI": "10.1093/nar/gkab1061"
+          },
+          {
+            "key": "e_1_3_3_2_2",
+            "doi-asserted-by": "publisher",
+            "DOI": "10.1126/science.146.3651.1593"
+          },
+          {
+            "key": "e_1_3_3_3_2",
+            "doi-asserted-by": "publisher",
+            "DOI": "10.1093/protein/2.3.193"
+          },
+          {
+            "key": "e_1_3_3_4_2",
+            "doi-asserted-by": "publisher",
+            "DOI": "10.1002/prot.340180402"
+          },
+          {
+            "key": "e_1_3_3_5_2",
+            "doi-asserted-by": "publisher",
+            "DOI": "10.1214/lnms/1215455556"
+          }
+        ],
+        "abstract": "<jats:p>Recent advances in machine learning have leveraged evolutionary information in multiple sequence alignments to predict protein structure. We demonstrate direct inference of full atomic-level protein structure from primary sequence using a large language model. As language models of protein sequences are scaled up to 15 billion parameters, an atomic-resolution picture of protein structure emerges in the learned representations. This results in an order-of-magnitude acceleration of high-resolution structure prediction, which enables large-scale structural characterization of metagenomic proteins. We apply this capability to construct the ESM Metagenomic Atlas by predicting structures for &gt;617 million metagenomic protein sequences, including &gt;225 million that are predicted with high confidence, which gives a view into the vast breadth and diversity of natural proteins.</jats:p>"
+      },
+      {
+        "DOI": "10.1038/s41592-022-01488-1",
+        "title": [
+          "ColabFold: making protein folding accessible to all"
+        ],
+        "author": [
+          {
+            "given": "Milot",
+            "family": "Mirdita"
+          },
+          {
+            "given": "Konstantin",
+            "family": "Schütze"
+          },
+          {
+            "given": "Yoshitaka",
+            "family": "Moriwaki"
+          },
+          {
+            "given": "Lim",
+            "family": "Heo"
+          },
+          {
+            "given": "Sergey",
+            "family": "Ovchinnikov"
+          },
+          {
+            "given": "Martin",
+            "family": "Steinegger"
+          }
+        ],
+        "published": {
+          "date-parts": [
+            [
+              2022,
+              5,
+              30
+            ]
+          ]
+        },
+        "container-title": [
+          "Nature Methods"
+        ],
+        "type": "journal-article",
+        "is-referenced-by-count": 10026,
+        "URL": "https://doi.org/10.1038/s41592-022-01488-1",
+        "reference": [
+          {
+            "key": "1488_CR1",
+            "doi-asserted-by": "publisher",
+            "first-page": "583",
+            "DOI": "10.1038/s41586-021-03819-2",
+            "volume": "596",
+            "author": "J Jumper",
+            "year": "2021",
+            "unstructured": "Jumper, J. et al. Highly accurate protein structure prediction with AlphaFold. Nature 596, 583–589 (2021).",
+            "journal-title": "Nature"
+          },
+          {
+            "key": "1488_CR3",
+            "doi-asserted-by": "publisher",
+            "first-page": "871",
+            "DOI": "10.1126/science.abj8754",
+            "volume": "373",
+            "author": "M Baek",
+            "year": "2021",
+            "unstructured": "Baek, M. et al. Accurate prediction of protein structures and interactions using a three-track neural network. Science 373, 871–876 (2021).",
+            "journal-title": "Science"
+          },
+          {
+            "key": "1488_CR2",
+            "doi-asserted-by": "publisher",
+            "first-page": "1607",
+            "DOI": "10.1002/prot.26237",
+            "volume": "89",
+            "author": "A Kryshtafovych",
+            "year": "2021",
+            "unstructured": "Kryshtafovych, A., Schwede, T., Topf, M., Fidelis, K. & Moult, J. Critical assessment of methods of protein structure prediction (CASP): round XIV. Proteins 89, 1607–1617 (2021).",
+            "journal-title": "Proteins"
+          },
+          {
+            "key": "1488_CR4",
+            "doi-asserted-by": "publisher",
+            "unstructured": "Evans, R. et al. Protein complex prediction with AlphaFold-Multimer. Preprint at bioRxiv https://doi.org/10.1101/2021.10.04.463034 (2021).",
+            "DOI": "10.1101/2021.10.04.463034"
+          },
+          {
+            "key": "1488_CR5",
+            "doi-asserted-by": "publisher",
+            "first-page": "D506",
+            "DOI": "10.1093/nar/gky1049",
+            "volume": "47",
+            "author": "UniProt Consortium",
+            "year": "2019",
+            "unstructured": "UniProt Consortium UniProt: a worldwide hub of protein knowledge. Nucleic Acids Res. 47, D506–D515 (2019).",
+            "journal-title": "Nucleic Acids Res."
+          },
+          {
+            "key": "1488_CR6",
+            "first-page": "D570",
+            "volume": "48",
+            "author": "AL Mitchell",
+            "year": "2020",
+            "unstructured": "Mitchell, A. L. et al. MGnify: the microbiome analysis resource in 2020. Nucleic Acids Res. 48, D570–D578 (2020).",
+            "journal-title": "Nucleic Acids Res."
+          }
+        ],
+        "abstract": "<jats:title>Abstract</jats:title>\n                  <jats:p>\n                    ColabFold offers accelerated prediction of protein structures and complexes by combining the fast homology search of MMseqs2 with AlphaFold2 or RoseTTAFold. ColabFold’s 40−60-fold faster search and optimized model utilization enables prediction of close to 1,000 structures per day on a server with one graphics processing unit. Coupled with Google Colaboratory, ColabFold becomes a free and accessible platform for protein folding. ColabFold is open-source software available at\n                    <jats:ext-link xmlns:xlink=\"http://www.w3.org/1999/xlink\" ext-link-type=\"uri\" xlink:href=\"https://github.com/sokrypton/ColabFold\">https://github.com/sokrypton/ColabFold</jats:ext-link>\n                    and its novel environmental databases are available at\n                    <jats:ext-link xmlns:xlink=\"http://www.w3.org/1999/xlink\" ext-link-type=\"uri\" xlink:href=\"https://colabfold.mmseqs.com\">https://colabfold.mmseqs.com</jats:ext-link>\n                    .\n                  </jats:p>"
+      },
+      {
+        "DOI": "10.1101/2021.08.15.456425",
+        "title": [
+          "ColabFold - Making protein folding accessible to all"
+        ],
+        "author": [
+          {
+            "given": "Milot",
+            "family": "Mirdita"
+          },
+          {
+            "given": "Konstantin",
+            "family": "Schütze"
+          },
+          {
+            "given": "Yoshitaka",
+            "family": "Moriwaki"
+          },
+          {
+            "given": "Lim",
+            "family": "Heo"
+          },
+          {
+            "given": "Sergey",
+            "family": "Ovchinnikov"
+          },
+          {
+            "given": "Martin",
+            "family": "Steinegger"
+          }
+        ],
+        "published": {
+          "date-parts": [
+            [
+              2021,
+              8,
+              15
+            ]
+          ]
+        },
+        "container-title": [],
+        "type": "posted-content",
+        "is-referenced-by-count": 544,
+        "URL": "https://doi.org/10.1101/2021.08.15.456425",
+        "reference": [
+          {
+            "key": "2022021100150463000_2021.08.15.456425v3.1",
+            "doi-asserted-by": "publisher",
+            "DOI": "10.1038/S41586-021-03819-2"
+          },
+          {
+            "key": "2022021100150463000_2021.08.15.456425v3.3",
+            "doi-asserted-by": "publisher",
+            "DOI": "10.1126/science.abj8754"
+          },
+          {
+            "key": "2022021100150463000_2021.08.15.456425v3.2",
+            "doi-asserted-by": "crossref",
+            "first-page": "1607",
+            "DOI": "10.1002/prot.26237",
+            "volume": "89",
+            "year": "(2021)",
+            "journal-title": "Proteins"
+          },
+          {
+            "key": "2022021100150463000_2021.08.15.456425v3.4",
+            "unstructured": "Evans, R. et al. bioRxiv 2021.10.04.463034 (2021)."
+          },
+          {
+            "key": "2022021100150463000_2021.08.15.456425v3.5",
+            "doi-asserted-by": "publisher",
+            "DOI": "10.1093/nar/gky1049"
+          },
+          {
+            "key": "2022021100150463000_2021.08.15.456425v3.6",
+            "first-page": "D570",
+            "volume": "48",
+            "year": "(2020)",
+            "journal-title": "Nucleic Acids Res."
+          }
+        ],
+        "abstract": "<jats:p>\n                  ColabFold offers accelerated protein structure and complex predictions by combining the fast homology search of MMseqs2 with AlphaFold2 or RoseTTAFold. ColabFold’s 40 - 60× faster search and optimized model use allows predicting close to a thousand structures per day on a server with one GPU. Coupled with Google Colaboratory, ColabFold becomes a free and accessible platform for protein folding. ColabFold is open-source software available at\n                  <jats:ext-link xmlns:xlink=\"http://www.w3.org/1999/xlink\" ext-link-type=\"uri\" xlink:href=\"https://github.com/sokrypton/ColabFold\">github.com/sokrypton/ColabFold</jats:ext-link>\n                  . Its novel environmental databases are available at\n                  <jats:ext-link xmlns:xlink=\"http://www.w3.org/1999/xlink\" ext-link-type=\"uri\" xlink:href=\"http://colabfold.mmseqs.com\">colabfold.mmseqs.com</jats:ext-link>\n                </jats:p>\n                <jats:sec>\n                  <jats:title>Contact</jats:title>\n                  <jats:p>\n                    <jats:email>milot.mirdita@mpibpc.mpg.de</jats:email>\n                    ,\n                    <jats:email>so@fas.harvard.edu</jats:email"
+      },
+      {
+        "DOI": "10.1093/nar/gkab1061",
+        "title": [
+          "AlphaFold Protein Structure Database: massively expanding the structural coverage of protein-sequence space with high-accuracy models"
+        ],
+        "author": [
+          {
+            "given": "Mihaly",
+            "family": "Varadi"
+          },
+          {
+            "given": "Stephen",
+            "family": "Anyango"
+          },
+          {
+            "given": "Mandar",
+            "family": "Deshpande"
+          },
+          {
+            "given": "Sreenath",
+            "family": "Nair"
+          },
+          {
+            "given": "Cindy",
+            "family": "Natassia"
+          },
+          {
+            "given": "Galabina",
+            "family": "Yordanova"
+          }
+        ],
+        "published": {
+          "date-parts": [
+            [
+              2021,
+              11,
+              17
+            ]
+          ]
+        },
+        "container-title": [
+          "Nucleic Acids Research"
+        ],
+        "type": "journal-article",
+        "is-referenced-by-count": 8550,
+        "URL": "https://doi.org/10.1093/nar/gkab1061",
+        "reference": [
+          {
+            "key": "2022042908374749600_B9",
+            "doi-asserted-by": "crossref",
+            "first-page": "583",
+            "DOI": "10.1038/s41586-021-03819-2",
+            "article-title": "Highly accurate protein structure prediction with AlphaFold",
+            "volume": "596",
+            "author": "Jumper",
+            "year": "2021",
+            "journal-title": "Nature"
+          },
+          {
+            "key": "2022042908374749600_B10",
+            "doi-asserted-by": "crossref",
+            "first-page": "871",
+            "DOI": "10.1126/science.abj8754",
+            "article-title": "Accurate prediction of protein structures and interactions using a three-track neural network",
+            "volume": "373",
+            "author": "Baek",
+            "year": "2021",
+            "journal-title": "Science"
+          },
+          {
+            "key": "2022042908374749600_B1",
+            "doi-asserted-by": "crossref",
+            "first-page": "2783",
+            "DOI": "10.3390/ijms20112783",
+            "article-title": "A structure-based drug discovery paradigm",
+            "volume": "20",
+            "author": "Batool",
+            "year": "2019",
+            "journal-title": "Int. J. Mol. Sci."
+          },
+          {
+            "key": "2022042908374749600_B2",
+            "doi-asserted-by": "crossref",
+            "first-page": "25476",
+            "DOI": "10.1073/pnas.2006753117",
+            "article-title": "Characterization and engineering of a two-enzyme system for plastics depolymerization",
+            "volume": "117",
+            "author": "Knott",
+            "year": "2020",
+            "journal-title": "Proc. Natl. Acad. Sci. U.S.A."
+          },
+          {
+            "key": "2022042908374749600_B3",
+            "doi-asserted-by": "crossref",
+            "first-page": "742",
+            "DOI": "10.1093/bib/bbaa362",
+            "article-title": "The impact of structural bioinformatics tools and resources on SARS-CoV-2 research and therapeutic strategies",
+            "volume": "22",
+            "author": "Waman",
+            "year": "2021",
+            "journal-title": "Brief. Bioinform."
+          },
+          {
+            "key": "2022042908374749600_B4",
+            "doi-asserted-by": "crossref",
+            "first-page": "995",
+            "DOI": "10.1038/nrm2281",
+            "article-title": "Predicting protein function from sequence and structure",
+            "volume": "8",
+            "author": "Lee",
+            "year": "2007",
+            "journal-title": "Nat. Rev. Mol. Cell Biol."
+          }
+        ],
+        "abstract": "<jats:title>Abstract</jats:title>\n                  <jats:p>The AlphaFold Protein Structure Database (AlphaFold DB, https://alphafold.ebi.ac.uk) is an openly accessible, extensive database of high-accuracy protein-structure predictions. Powered by AlphaFold v2.0 of DeepMind, it has enabled an unprecedented expansion of the structural coverage of the known protein-sequence space. AlphaFold DB provides programmatic access to and interactive visualization of predicted atomic coordinates, per-residue and pairwise model-confidence estimates and predicted aligned errors. The initial release of AlphaFold DB contains over 360,000 predicted structures across 21 model-organism proteomes, which will soon be expanded to cover most of the (over 100 million) representative sequences from the UniRef90 data set.</jats:p>"
+      },
+      {
+        "DOI": "10.1073/pnas.1914677117",
+        "title": [
+          "Improved protein structure prediction using predicted interresidue orientations"
+        ],
+        "author": [
+          {
+            "given": "Jianyi",
+            "family": "Yang"
+          },
+          {
+            "given": "Ivan",
+            "family": "Anishchenko"
+          },
+          {
+            "given": "Hahnbeom",
+            "family": "Park"
+          },
+          {
+            "given": "Zhenling",
+            "family": "Peng"
+          },
+          {
+            "given": "Sergey",
+            "family": "Ovchinnikov"
+          },
+          {
+            "given": "David",
+            "family": "Baker"
+          }
+        ],
+        "published": {
+          "date-parts": [
+            [
+              2020,
+              1,
+              2
+            ]
+          ]
+        },
+        "container-title": [
+          "Proceedings of the National Academy of Sciences"
+        ],
+        "type": "journal-article",
+        "is-referenced-by-count": 1472,
+        "URL": "https://doi.org/10.1073/pnas.1914677117",
+        "reference": [
+          {
+            "key": "e_1_3_4_1_2",
+            "doi-asserted-by": "crossref",
+            "first-page": "1100",
+            "DOI": "10.1002/prot.25787",
+            "article-title": "A further leap of improvement in tertiary structure prediction in CASP13 prompts new routes for future assessments",
+            "volume": "87",
+            "author": "Abriata L. A.",
+            "year": "2019",
+            "unstructured": "L. A. Abriata, G. E. Tamò, M. Dal Peraro, A further leap of improvement in tertiary structure prediction in CASP13 prompts new routes for future assessments. Proteins 87, 1100–1112 (2019).",
+            "journal-title": "Proteins"
+          },
+          {
+            "key": "e_1_3_4_2_2",
+            "doi-asserted-by": "crossref",
+            "first-page": "235",
+            "DOI": "10.1093/nar/28.1.235",
+            "article-title": "The protein data bank",
+            "volume": "28",
+            "author": "Berman H. M.",
+            "year": "2000",
+            "unstructured": "H. M. Berman ., The protein data bank. Nucleic Acids Res. 28, 235–242 (2000).",
+            "journal-title": "Nucleic Acids Res."
+          },
+          {
+            "key": "e_1_3_4_3_2",
+            "doi-asserted-by": "crossref",
+            "first-page": "1092",
+            "DOI": "10.1002/prot.25779",
+            "article-title": "Prediction of interresidue contacts with DeepMetaPSICOV in CASP13",
+            "volume": "87",
+            "author": "Kandathil S. M.",
+            "year": "2019",
+            "unstructured": "S. M. Kandathil, J. G. Greener, D. T. Jones, Prediction of interresidue contacts with DeepMetaPSICOV in CASP13. Proteins 87, 1092–1099 (2019).",
+            "journal-title": "Proteins"
+          },
+          {
+            "key": "e_1_3_4_4_2",
+            "doi-asserted-by": "crossref",
+            "first-page": "16856",
+            "DOI": "10.1073/pnas.1821309116",
+            "article-title": "Distance-based protein folding powered by deep learning",
+            "volume": "116",
+            "author": "Xu J.",
+            "year": "2019",
+            "unstructured": "J. Xu, Distance-based protein folding powered by deep learning. Proc. Natl. Acad. Sci. U.S.A. 116, 16856–16865 (2019).",
+            "journal-title": "Proc. Natl. Acad. Sci. U.S.A."
+          }
+        ],
+        "abstract": "<jats:p>The prediction of interresidue contacts and distances from coevolutionary data using deep learning has considerably advanced protein structure prediction. Here, we build on these advances by developing a deep residual network for predicting interresidue orientations, in addition to distances, and a Rosetta-constrained energy-minimization protocol for rapidly and accurately generating structure models guided by these restraints. In benchmark tests on 13th Community-Wide Experiment on the Critical Assessment of Techniques for Protein Structure Prediction (CASP13)- and Continuous Automated Model Evaluation (CAMEO)-derived sets, the method outperforms all previously described structure-prediction methods. Although trained entirely on native proteins, the network consistently assigns higher probability to de novo-designed proteins, identifying the key fold-determining residues and providing an independent quantitative measure of the “ideality” of a protein structure. The method promises to be useful for a broad range of protein structure prediction and design problems.</jats:p>"
+      },
+      {
+        "DOI": "10.1126/science.1228604",
+        "title": [
+          "Efficient Hybrid Solar Cells Based on Meso-Superstructured Organometal Halide Perovskites"
+        ],
+        "author": [
+          {
+            "given": "Michael M.",
+            "family": "Lee"
+          },
+          {
+            "given": "Joël",
+            "family": "Teuscher"
+          },
+          {
+            "given": "Tsutomu",
+            "family": "Miyasaka"
+          },
+          {
+            "given": "Takurou N.",
+            "family": "Murakami"
+          },
+          {
+            "given": "Henry J.",
+            "family": "Snaith"
+          }
+        ],
+        "published": {
+          "date-parts": [
+            [
+              2012,
+              11,
+              2
+            ]
+          ]
+        },
+        "container-title": [
+          "Science"
+        ],
+        "type": "journal-article",
+        "is-referenced-by-count": 10401,
+        "URL": "https://doi.org/10.1126/science.1228604",
+        "reference": [
+          {
+            "key": "e_1_3_2_2_2",
+            "doi-asserted-by": "publisher",
+            "DOI": "10.1038/353737a0"
+          },
+          {
+            "key": "e_1_3_2_3_2",
+            "doi-asserted-by": "publisher",
+            "DOI": "10.1002/pip.2163"
+          },
+          {
+            "key": "e_1_3_2_4_2",
+            "doi-asserted-by": "publisher",
+            "DOI": "10.1039/C2EE03418B"
+          },
+          {
+            "key": "e_1_3_2_5_2",
+            "doi-asserted-by": "publisher",
+            "DOI": "10.1126/science.1209688"
+          }
+        ],
+        "abstract": "<jats:title>Perovskite Photovoltaics</jats:title>\n                  <jats:p>\n                    For many types of low-cost solar cells, including those using dye-sensitized titania, performance is limited by low open-circuit voltages.\n                    <jats:bold>\n                      Lee\n                      <jats:italic>et al.</jats:italic>\n                    </jats:bold>\n                    (p.\n                    <jats:related-article xmlns:xlink=\"http://www.w3.org/1999/xlink\" ext-link-type=\"doi\" page=\"643\" related-article-type=\"in-this-issue\" vol=\"338\" xlink:href=\"10.1126/science.1228604\">643</jats:related-article>\n                    , published online 4 October; see the Perspective by\n                    <jats:related-article xmlns:xlink=\"http://www.w3.org/1999/xlink\" ext-link-type=\"doi\" issue=\"6107\" page=\"625\" related-article-type=\"in-this-issue\" vol=\"338\" xlink:href=\"10.1126/science.1230283\">\n                      <jats:bold>Norris and Aydil</jats:bold>\n                    </jats:related-article>\n                    ) have developed a solid-state cell in which structured films of titania or alumina nanoparticles are solution coated with a lead-halide perovskite layer"
+      },
+      {
+        "DOI": "10.1038/nature12340",
+        "title": [
+          "Sequential deposition as a route to high-performance perovskite-sensitized solar cells"
+        ],
+        "author": [
+          {
+            "given": "Julian",
+            "family": "Burschka"
+          },
+          {
+            "given": "Norman",
+            "family": "Pellet"
+          },
+          {
+            "given": "Soo-Jin",
+            "family": "Moon"
+          },
+          {
+            "given": "Robin",
+            "family": "Humphry-Baker"
+          },
+          {
+            "given": "Peng",
+            "family": "Gao"
+          },
+          {
+            "given": "Mohammad K.",
+            "family": "Nazeeruddin"
+          }
+        ],
+        "published": {
+          "date-parts": [
+            [
+              2013,
+              7
+            ]
+          ]
+        },
+        "container-title": [
+          "Nature"
+        ],
+        "type": "journal-article",
+        "is-referenced-by-count": 9324,
+        "URL": "https://doi.org/10.1038/nature12340",
+        "reference": [
+          {
+            "key": "BFnature12340_CR5",
+            "doi-asserted-by": "publisher",
+            "first-page": "643",
+            "DOI": "10.1126/science.1228604",
+            "volume": "338",
+            "author": "MM Lee",
+            "year": "2012",
+            "unstructured": "Lee, M. M., Teuscher, J., Miyasaka, T., Murakami, T. N. & Snaith, H. J. Efficient hybrid solar cells based on meso-superstructured organometal halide perovskites. Science 338, 643–647 (2012)",
+            "journal-title": "Science"
+          },
+          {
+            "key": "BFnature12340_CR1",
+            "doi-asserted-by": "publisher",
+            "first-page": "6050",
+            "DOI": "10.1021/ja809598r",
+            "volume": "131",
+            "author": "A Kojima",
+            "year": "2009",
+            "unstructured": "Kojima, A., Teshima, K., Shirai, Y. & Miyasaka, T. Organometal halide perovskites as visible-light sensitizers for photovoltaic cells. J. Am. Chem. Soc. 131, 6050–6051 (2009)",
+            "journal-title": "J. Am. Chem. Soc."
+          },
+          {
+            "key": "BFnature12340_CR2",
+            "doi-asserted-by": "crossref",
+            "first-page": "6595",
+            "DOI": "10.1021/cr900356p",
+            "volume": "110",
+            "author": "A Hagfeldt",
+            "year": "2010",
+            "unstructured": "Hagfeldt, A., Boschloo, G., Sun, L., Kloo, L. & Pettersson, H. Dye-sensitized solar cells. Chem. Rev. 110, 6595–6663 (2010)",
+            "journal-title": "Chem. Rev."
+          },
+          {
+            "key": "BFnature12340_CR3",
+            "doi-asserted-by": "publisher",
+            "first-page": "4088",
+            "DOI": "10.1039/c1nr10867k",
+            "volume": "3",
+            "author": "J-H Im",
+            "year": "2011",
+            "unstructured": "Im, J.-H. et al. 6.5% efficient perovskite quantum-dot-sensitized solar cell. Nanoscale 3, 4088–4093 (2011)",
+            "journal-title": "Nanoscale"
+          },
+          {
+            "key": "BFnature12340_CR4",
+            "doi-asserted-by": "publisher",
+            "first-page": "591",
+            "DOI": "10.1038/srep00591",
+            "volume": "2",
+            "author": "H-S Kim",
+            "year": "2012",
+            "unstructured": "Kim, H.-S. et al. Lead iodide perovskite sensitized all-solid-state submicron thin film mesoscopic solar cell with efficiency exceeding 9%. Sci. Rep. 2, 591 (2012)",
+            "journal-title": "Sci. Rep."
+          }
+        ]
+      },
+      {
+        "DOI": "10.1038/s41560-019-0356-8",
+        "title": [
+          "Data-driven prediction of battery cycle life before capacity degradation"
+        ],
+        "author": [
+          {
+            "given": "Kristen A.",
+            "family": "Severson"
+          },
+          {
+            "given": "Peter M.",
+            "family": "Attia"
+          },
+          {
+            "given": "Norman",
+            "family": "Jin"
+          },
+          {
+            "given": "Nicholas",
+            "family": "Perkins"
+          },
+          {
+            "given": "Benben",
+            "family": "Jiang"
+          },
+          {
+            "given": "Zi",
+            "family": "Yang"
+          }
+        ],
+        "published": {
+          "date-parts": [
+            [
+              2019,
+              3,
+              25
+            ]
+          ]
+        },
+        "container-title": [
+          "Nature Energy"
+        ],
+        "type": "journal-article",
+        "is-referenced-by-count": 3396,
+        "URL": "https://doi.org/10.1038/s41560-019-0356-8",
+        "reference": [
+          {
+            "key": "356_CR1",
+            "doi-asserted-by": "publisher",
+            "first-page": "928",
+            "DOI": "10.1126/science.1212741",
+            "volume": "334",
+            "author": "B Dunn",
+            "year": "2011",
+            "unstructured": "Dunn, B., Kamath, H. & Tarascon, J.-M. Electrical energy storage for the grid: a battery of choices. Science 334, 928–935 (2011).",
+            "journal-title": "Science"
+          },
+          {
+            "key": "356_CR2",
+            "doi-asserted-by": "publisher",
+            "first-page": "329",
+            "DOI": "10.1038/nclimate2564",
+            "volume": "5",
+            "author": "B Nykvist",
+            "year": "2015",
+            "unstructured": "Nykvist, B. & Nilsson, M. Rapidly falling costs of battery packs for electric vehicles. Nat. Clim. Change 5, 329–332 (2015).",
+            "journal-title": "Nat. Clim. Change"
+          },
+          {
+            "key": "356_CR3",
+            "doi-asserted-by": "publisher",
+            "first-page": "267",
+            "DOI": "10.1038/s41560-018-0107-2",
+            "volume": "3",
+            "author": "R Schmuch",
+            "year": "2018",
+            "unstructured": "Schmuch, R., Wagner, R., Hörpel, G., Placke, T. & Winter, M. Performance and cost of materials for lithium-based rechargeable automotive batteries. Nat. Energy 3, 267–278 (2018).",
+            "journal-title": "Nat. Energy"
+          },
+          {
+            "key": "356_CR4",
+            "doi-asserted-by": "publisher",
+            "first-page": "2385",
+            "DOI": "10.1016/j.jpowsour.2009.10.010",
+            "volume": "195",
+            "author": "SB Peterson",
+            "year": "2010",
+            "unstructured": "Peterson, S. B., Apt, J. & Whitacre, J. F. Lithium-ion battery cell degradation resulting from realistic vehicle and vehicle-to-grid utilization. J. Power Sources 195, 2385–2392 (2010).",
+            "journal-title": "J. Power Sources"
+          }
+        ]
+      },
+      {
+        "DOI": "10.1126/science.abj8754",
+        "title": [
+          "Accurate prediction of protein structures and interactions using a three-track neural network"
+        ],
+        "author": [
+          {
+            "given": "Minkyung",
+            "family": "Baek"
+          },
+          {
+            "given": "Frank",
+            "family": "DiMaio"
+          },
+          {
+            "given": "Ivan",
+            "family": "Anishchenko"
+          },
+          {
+            "given": "Justas",
+            "family": "Dauparas"
+          },
+          {
+            "given": "Sergey",
+            "family": "Ovchinnikov"
+          },
+          {
+            "given": "Gyu Rie",
+            "family": "Lee"
+          }
+        ],
+        "published": {
+          "date-parts": [
+            [
+              2021,
+              8,
+              20
+            ]
+          ]
+        },
+        "container-title": [
+          "Science"
+        ],
+        "type": "journal-article",
+        "is-referenced-by-count": 5940,
+        "URL": "https://doi.org/10.1126/science.abj8754",
+        "reference": [
+          {
+            "key": "e_1_3_2_2_2",
+            "doi-asserted-by": "publisher",
+            "DOI": "10.1038/s41586-019-1923-7"
+          },
+          {
+            "key": "e_1_3_2_4_2",
+            "doi-asserted-by": "publisher",
+            "DOI": "10.1073/pnas.1914677117"
+          },
+          {
+            "key": "e_1_3_2_3_2",
+            "unstructured": "J. Jumper R. Evans A. Pritzel T. Green M. Figurnov K. Tunyasuvunakool O. Ronneberger R. Bates A. Žídek A. Bridgland C. Meyer S. A. A. Kohl A. Potapenko A. J. Ballard A. Cowie B. Romera-Paredes S. Nikolov R. Jain J. Adler T. Back S. Petersen D. Reiman M. Steinegger M. Pacholska D. Silver O. Vinyals A. W. Senior K. Kavukcuoglu P. Kohli D. Hassabis “High accuracy protein structure prediction using deep learning” in Fourteenth Critical Assessment of Techniques for Protein Structure Prediction: CASP14 Abstract Book (Protein Structure Prediction Center 2020) pp. 22–24."
+          },
+          {
+            "key": "e_1_3_2_5_2",
+            "doi-asserted-by": "crossref",
+            "unstructured": "I. Anishchenko T. M. Chidyausiku S. Ovchinnikov S. J. Pellock D. Baker De novo protein design by deep network hallucination. bioRxiv 2020.07.22.211482 [Preprint] (2020); https://doi.org/10.1101/2020.07.22.211482.10.1101/2020.07.22.211482",
+            "DOI": "10.1101/2020.07.22.211482"
+          },
+          {
+            "key": "e_1_3_2_6_2",
+            "doi-asserted-by": "publisher",
+            "DOI": "10.1093/bioinformatics/btq007"
+          },
+          {
+            "key": "e_1_3_2_7_2",
+            "unstructured": "F. B. Fuchs D. E. Worrall V. Fischer M. Welling SE(3)-Transformers: 3D roto-translation equivariant attention networks. arXiv:2006.10503 [cs.LG] (2020)."
+          }
+        ],
+        "abstract": "<jats:title>Deep learning takes on protein folding</jats:title>\n                  <jats:p>\n                    In 1972, Anfinsen won a Nobel prize for demonstrating a connection between a protein’s amino acid sequence and its three-dimensional structure. Since 1994, scientists have competed in the biannual Critical Assessment of Structure Prediction (CASP) protein-folding challenge. Deep learning methods took center stage at CASP14, with DeepMind’s Alphafold2 achieving remarkable accuracy. Baek\n                    <jats:italic>et al</jats:italic>\n                    . explored network architectures based on the DeepMind framework. They used a three-track network to process sequence, distance, and coordinate information simultaneously and achieved accuracies approaching those of DeepMind. The method, RoseTTA fold, can solve challenging x-ray crystallography and cryo–electron microscopy modeling problems and generate accurate models of protein-protein complexes. —VV\n                  </jats:p>"
+      },
+      {
+        "DOI": "10.1101/2022.07.20.500902",
+        "title": [
+          "Evolutionary-scale prediction of atomic level protein structure with a language model"
+        ],
+        "author": [
+          {
+            "given": "Zeming",
+            "family": "Lin"
+          },
+          {
+            "given": "Halil",
+            "family": "Akin"
+          },
+          {
+            "given": "Roshan",
+            "family": "Rao"
+          },
+          {
+            "given": "Brian",
+            "family": "Hie"
+          },
+          {
+            "given": "Zhongkai",
+            "family": "Zhu"
+          },
+          {
+            "given": "Wenting",
+            "family": "Lu"
+          }
+        ],
+        "published": {
+          "date-parts": [
+            [
+              2022,
+              7,
+              21
+            ]
+          ]
+        },
+        "container-title": [],
+        "type": "posted-content",
+        "is-referenced-by-count": 362,
+        "URL": "https://doi.org/10.1101/2022.07.20.500902",
+        "reference": [
+          {
+            "key": "2022122605550780000_2022.07.20.500902v3.11",
+            "doi-asserted-by": "publisher",
+            "DOI": "10.1073/pnas.1914677117"
+          },
+          {
+            "key": "2022122605550780000_2022.07.20.500902v3.12",
+            "doi-asserted-by": "publisher",
+            "DOI": "10.1038/s41586-021-03819-2"
+          },
+          {
+            "key": "2022122605550780000_2022.07.20.500902v3.13",
+            "doi-asserted-by": "publisher",
+            "DOI": "10.1126/science.abj8754"
+          },
+          {
+            "key": "2022122605550780000_2022.07.20.500902v3.23",
+            "doi-asserted-by": "publisher",
+            "DOI": "10.1038/s41592-022-01488-1"
+          },
+          {
+            "key": "2022122605550780000_2022.07.20.500902v3.28",
+            "doi-asserted-by": "publisher",
+            "DOI": "10.1093/nar/gkab1061"
+          },
+          {
+            "key": "2022122605550780000_2022.07.20.500902v3.1",
+            "doi-asserted-by": "publisher",
+            "DOI": "10.1126/science.146.3651.1593"
+          },
+          {
+            "key": "2022122605550780000_2022.07.20.500902v3.2",
+            "doi-asserted-by": "publisher",
+            "DOI": "10.1093/protein/2.3.193"
+          },
+          {
+            "key": "2022122605550780000_2022.07.20.500902v3.3",
+            "doi-asserted-by": "publisher",
+            "DOI": "10.1002/prot.340180402"
+          },
+          {
+            "key": "2022122605550780000_2022.07.20.500902v3.4",
+            "doi-asserted-by": "publisher",
+            "DOI": "10.1214/lnms/1215455556"
+          }
+        ],
+        "abstract": "<jats:title>Abstract</jats:title>\n                <jats:p>Artificial intelligence has the potential to open insight into the structure of proteins at the scale of evolution. It has only recently been possible to extend protein structure prediction to two hundred million cataloged proteins. Characterizing the structures of the exponentially growing billions of protein sequences revealed by large scale gene sequencing experiments would necessitate a break-through in the speed of folding. Here we show that direct inference of structure from primary sequence using a large language model enables an order of magnitude speed-up in high resolution structure prediction. Leveraging the insight that language models learn evolutionary patterns across millions of sequences, we train models up to 15B parameters, the largest language model of proteins to date. As the language models are scaled they learn information that enables prediction of the three-dimensional structure of a protein at the resolution of individual atoms. This results in prediction that is up to 60x faster than state-of-the-art while maintaining resolution and accuracy. Building on this, we present the ESM Metage-nomic Atlas. "
+      },
+      {
+        "DOI": "10.1038/s41586-024-07487-w",
+        "title": [
+          "Accurate structure prediction of biomolecular interactions with AlphaFold 3"
+        ],
+        "author": [
+          {
+            "given": "Josh",
+            "family": "Abramson"
+          },
+          {
+            "given": "Jonas",
+            "family": "Adler"
+          },
+          {
+            "given": "Jack",
+            "family": "Dunger"
+          },
+          {
+            "given": "Richard",
+            "family": "Evans"
+          },
+          {
+            "given": "Tim",
+            "family": "Green"
+          },
+          {
+            "given": "Alexander",
+            "family": "Pritzel"
+          }
+        ],
+        "published": {
+          "date-parts": [
+            [
+              2024,
+              5,
+              8
+            ]
+          ]
+        },
+        "container-title": [
+          "Nature"
+        ],
+        "type": "journal-article",
+        "is-referenced-by-count": 19419,
+        "URL": "https://doi.org/10.1038/s41586-024-07487-w",
+        "reference": [
+          {
+            "key": "7487_CR1",
+            "doi-asserted-by": "publisher",
+            "first-page": "583",
+            "DOI": "10.1038/s41586-021-03819-2",
+            "volume": "596",
+            "author": "J Jumper",
+            "year": "2021",
+            "unstructured": "Jumper, J. et al. Highly accurate protein structure prediction with AlphaFold. Nature 596, 583–589 (2021).",
+            "journal-title": "Nature"
+          },
+          {
+            "key": "7487_CR10",
+            "doi-asserted-by": "publisher",
+            "first-page": "1123",
+            "DOI": "10.1126/science.ade2574",
+            "volume": "379",
+            "author": "Z Lin",
+            "year": "2023",
+            "unstructured": "Lin, Z. et al. Evolutionary-scale prediction of atomic-level protein structure with a language model. Science 379, 1123–1130 (2023).",
+            "journal-title": "Science"
+          },
+          {
+            "key": "7487_CR11",
+            "doi-asserted-by": "publisher",
+            "unstructured": "Baek, M. et al. Accurate prediction of protein structures and interactions using a three-track neural network. Science https://doi.org/10.1126/science.abj8754 (2021).",
+            "DOI": "10.1126/science.abj8754"
+          },
+          {
+            "key": "7487_CR2",
+            "doi-asserted-by": "publisher",
+            "first-page": "357",
+            "DOI": "10.1038/s41586-023-05870-7",
+            "volume": "616",
+            "author": "J Kreitz",
+            "year": "2023",
+            "unstructured": "Kreitz, J. et al. Programmable protein delivery with a bacterial contractile injection system. Nature 616, 357–364 (2023).",
+            "journal-title": "Nature"
+          },
+          {
+            "key": "7487_CR3",
+            "doi-asserted-by": "publisher",
+            "first-page": "eadi3448",
+            "DOI": "10.1126/science.adi3448",
+            "volume": "381",
+            "author": "Y Lim",
+            "year": "2023",
+            "unstructured": "Lim, Y. et al. In silico protein interaction screening uncovers DONSON’s role in replication initiation. Science 381, eadi3448 (2023).",
+            "journal-title": "Science"
+          },
+          {
+            "key": "7487_CR4",
+            "doi-asserted-by": "publisher",
+            "first-page": "eabm9506",
+            "DOI": "10.1126/science.abm9506",
+            "volume": "376",
+            "author": "S Mosalaganti",
+            "year": "2022",
+            "unstructured": "Mosalaganti, S. et al. AI-based structure prediction empowers integrative structural analysis of human nuclear pores. Science 376, eabm9506 (2022).",
+            "journal-title": "Science"
+          },
+          {
+            "key": "7487_CR5",
+            "doi-asserted-by": "publisher",
+            "unstructured": "Anand, N. & Achim, T. Protein structure and sequence generation with equivariant denoising diffusion probabilistic models. Preprint at arXiv https://doi.org/10.48550/arXiv.2205.15019 (2022).",
+            "DOI": "10.48550/arXiv.2205.15019"
+          }
+        ],
+        "abstract": "<jats:title>Abstract</jats:title>\n                  <jats:p>\n                    The introduction of AlphaFold 2\n                    <jats:sup>1</jats:sup>\n                    has spurred a revolution in modelling the structure of proteins and their interactions, enabling a huge range of applications in protein modelling and design\n                    <jats:sup>2–6</jats:sup>\n                    . Here we describe our AlphaFold 3 model with a substantially updated diffusion-based architecture that is capable of predicting the joint structure of complexes including proteins, nucleic acids, small molecules, ions and modified residues. The new AlphaFold model demonstrates substantially improved accuracy over many previous specialized tools: far greater accuracy for protein–ligand interactions compared with state-of-the-art docking tools, much higher accuracy for protein–nucleic acid interactions compared with nucleic-acid-specific predictors and substantially higher antibody–antigen prediction accuracy compared with AlphaFold-Multimer v.2.3\n                    <jats:sup>7,8</jats:sup>\n                    . Together, these results show that high-accuracy modelling across biomolecular s"
+      }
+    ]
+  }
+}

@@ -1,54 +1,80 @@
-# 使用与方法说明 / Usage and methods
+# Usage and methods (v2)
 
-本 Skill 面向从实际题录、科研数据库响应快照、PDF 元数据、引用关系和显式导入状态中检索、筛选、排序和追踪学术文献的任务。版本 1.0，Python 3.10+，仅标准库为必需依赖。可选本地 PDF 工具 pdftotext、pypdf 或 fitz。不需要 API Key。
+Python 3.10+ standard library. All default commands operate on local files.
+The optional PDF engines are detected at runtime. See [Skill](../SKILL.md)
+for the complete agent workflow.
 
-## 调用
+## Commands
 
-按照 [SKILL.md](../SKILL.md) 的五阶段流程，使用实际输入目录、临时工作目录以及输出目录。竞赛环境命令如下。
+From the Skill directory:
 
-    cd /skills/weekly-skill
-    python scripts/search_pipeline.py init --case /input/case.json --task /input/task.md --input-root /input --work /app/work --output /app/output
-    python scripts/search_pipeline.py execute --case /input/case.json --input-root /input --plan /app/work/query_plan.json --work /app/work --output /app/output
-    python scripts/search_pipeline.py finalize --case /input/case.json --input-root /input --work /app/work --output /app/output
-    python scripts/validate_result.py --case /input/case.json --input-root /input --work /app/work --output /app/output
+    python -I -X utf8 scripts/search_pipeline.py init --case /input/case.json --task /input/task.md --input-root /input --work /app/work --output /app/output
+    # Read corpus_brief.md and write query_plan.json.
+    python -I -X utf8 scripts/search_pipeline.py execute --case /input/case.json --input-root /input --work /app/work --output /app/output
+    # Read agent_brief.md and fill agent_decisions.json.
+    python -I -X utf8 scripts/search_pipeline.py finalize --case /input/case.json --input-root /input --work /app/work --output /app/output
+    python -I -X utf8 scripts/validate_result.py --case /input/case.json --input-root /input --work /app/work --output /app/output
 
-init 落盘初始 partial 结果并生成文件清单。执行前先根据实际研究问题写 query_plan.json。execute 产生全部候选以及每轮记录并更新 partial 结果。finalize 可融合 agent_decisions.json，缺失该文件时输出带未复核说明的机械排序。所有路径可由 CLI 修改，Windows 以相对路径或用户给定路径调用。
+Override paths to reuse the Skill outside Harbor. An optional --plan argument
+chooses a query-plan file; otherwise work/query_plan.json is used.
+Initialization and execution publish a partial result for early recovery.
+Finalize projects the current canonical evidence to the case schema and
+records validation; the standalone validator independently rescans inputs.
 
-## 四个方向
+## Retrieval and ranking
 
-1. 多轮规划。将科研问题拆成子问题，设定纳入/排除条件。以精准布尔查询确定核心候选，再使用扩展术语补召回，最后沿保留引用图和边界查询查漏。记录每轮实际命中、新增、过滤及无命中数，允许一次针对遗漏的迭代。
-2. 关键词扩展。配置中的英美拼写、缩写、中文和英文术语是跨学科模板。Agent 结合具体问题建立同义组，区分词义相等和概念关联。机械执行支持字段限定、括号、AND/OR/NOT、短语和年份范围。宽召回使用 terms 数组。
-3. 数据源选择与排序。以实际快照为主，递归读取文件并识别结构，统一标准题录字段。所有文献候选按 BM25、术语覆盖度及字段权重排序，标题和摘要权重较高，保留引用关系补充召回。可选精确授权端点四秒超时，失败记录状态。不存在的全文、文献或被引数不填造。
-4. 去重及证据。以 DOI/PMID/PMCID/arXiv 标识为优先，再比较标题指纹、第一作者和年份。版本和冲突保留，用每条原始来源支持字段及相关性依据。增量状态只针对组织方给出的基线。
+1. The loader recognizes local JSON/JSONL, CSV/TSV, XML, BibTeX, RIS, labeled
+   text/Markdown, PDF, and explicit organizer resources. PDF text uses plain
+   pdftotext, fitz, pypdf, layout fallback and PDF Info in order. It retains
+   page-marked text, title/summary heuristics and reference locations.
+2. Queries match terms or Boolean expressions. Round two expands equivalent
+   terms, and round three walks the retained incoming and outgoing edges.
+   Full-text matching uses observed PDF text up to 60,000 characters per
+   record. Title, abstract and PDF variants remain searchable.
+3. Ranking uses BM25 (k1=1.2, b=0.75) over normalized terms plus query
+   coverage and field weights (title 3.5, keywords 2.0, abstract 1.5,
+   body_text 0.8, strong identifiers 5.0). The highest score across queries
+   is retained; graph-only matches receive 0.25. Semantic screening
+   separates include, borderline and exclude records.
+4. Exact identifiers link records. Compatible preprint/publication titles,
+   first author and years within two years permit version merging; observed
+   metadata conflicts and per-field sources remain visible. See
+   [deduplication rules](../references/dedup-and-provenance.md).
+5. Incremental comparison uses only explicit organizer import states.
+   Required schema fields are projected conservatively. The output contract
+   can use aliases, nested fields and JSON Schema references.
 
-## 数据与输出
+## Artifacts
 
-| 文件 | 内容 |
+| Location | Purpose |
 |---|---|
-| work/inventory.json | 源文件清单、契约、解析预览和警告 |
-| work/source_index.json | 原始归一化记录及源位置 |
-| work/query_plan.json | 子问题、查询轮次、条件、术语 |
-| work/query_log.json | 查询命中与新增、过滤和参考图回溯记录 |
-| work/candidates_ranked.json | 全候选及初步排序 |
-| work/agent_decisions.json | Agent 的逐篇语义筛选决定 |
-| output/result.json | 动态匹配案例 output_contract 的结果 |
-| output/candidates.json | 全部候选，包括边界和排除项 |
-| output/ranked_results.json | 纳入及边界记录的分层排序 |
-| output/dedup_clusters.json | 归并依据、多版本及冲突 |
-| output/reference_graph.json | 原始引用图位置及身份解析 |
-| output/incremental_state.json / change_records.json | 已有、候选、重叠、新增、未知的本地状态 |
-| output/quality_audit.json | 解析数量、复核覆盖率、缺字段和冲突等 |
-| output/contract_check.json / validation.json | 契约及独立溯源校验结果 |
-| output/search_report.md | 人可阅读的任务结果和局限 |
+| work/corpus_brief.md | Question, required schema fields, actual PDF digest, corpus keywords and inventory (6 KB) |
+| work/pdf_digest.json, pdf_texts/ | Extraction methods, observed metadata and page-marked full text |
+| work/source_index.json, inventory.json | Original normalized records, source positions, warnings and advisory notes |
+| work/query_plan.json, query_log.json | Query plan, execution trace and filter counts |
+| work/agent_brief.md | Ranked candidates and query rounds (8 KB) |
+| work/candidates_ranked.json, agent_decisions.json | Full candidate information and editable short-ID decisions |
+| work/execution.json, canonical_result.json | Execution state and complete canonical result |
+| output/result.json | Contract-shaped result |
+| output/candidates.json, ranked_results.json | Full evidence and ranked include/borderline records |
+| output/query_trace.json, dedup_clusters.json, reference_graph.json | Queries, versions, conflicts and retained graph |
+| output/incremental_state.json, change_records.json | Explicit local baseline, incoming, overlap and changes |
+| output/quality_audit.json | Review, conflicts, coverage and invalid decisions |
+| output/contract_check.json, validation.json | Schema and independent evidence validation |
+| output/search_report.md | Human-readable report and uncertainty |
 
-## 适用范围、失败和局限
+The generated decision template starts with blank decisions. A valid decision
+and rationale can omit a quote; source-backed evidence is attached automatically.
+An unverified quote is dropped with an advisory note. Unknown identities and
+fabricated metadata are rejected. See [fields](field-dictionary.md) and
+[limitations](limitations.md).
 
-有真实来源时可复核文献题录、相关性依据、迭代增益及导入差异。没有实时公网覆盖时，所有覆盖、空结果及缺失项说明均限于实际输入材料。未明确出版状态、权限、全文与引用数量的条目保留不确定性。PDF 图像页或复杂排版可能无法提取，文本标题启发式需要人工/Agent 核对。通用 XML、BibTeX、RIS、CSV 等解析覆盖常见结构，非标准嵌套或未标记字段需查看原文件。合并及排名依赖输入元数据，比语义判断更保守。契约适配器覆盖常见结构，特殊语义字段需要按案例映射。
+## Verification and reuse
 
-程序错误、权限受限、无结果、JSON 格式破损和缺失元数据应在现有 partial 结果基础上继续处理。保留真实快照，切勿将临时网络错误视为无文献。空结果仍保存查询记录以及可复核的来源范围。
+    python -I -X utf8 scripts/self_test.py
+    python -I -X utf8 scripts/run_dev_benchmark.py
 
-## 自查及复用
-
-在项目根目录执行 python scripts/self_test.py。合成测试覆盖跨库重复、预印本、年份冲突、布尔检索、引用图、增量状态、递归契约、无语义精筛兜底、语义决策融合及注入虚假 DOI 的拒绝。所有示例仅用于说明接口。官方案例、白板、评价分数与真实增益以平台试验为准。
-
-新研究领域可调整 config/synonym_rules.json 和 search_defaults.json，修改输入路径与查询计划，并保持证据和契约校验环节。源数据属于各自提供方，使用时遵守原许可证、接口与访问条件。
+The regression suite uses synthetic fixtures and is offline. The development
+benchmark uses public Crossref and Europe PMC snapshots and explicit work-level
+labels. Modify the query plan or synonym groups for a new research question.
+The results are local development measurements, with no official score claim.

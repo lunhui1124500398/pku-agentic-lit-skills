@@ -5,16 +5,22 @@ import math
 import re
 import unicodedata
 from collections import Counter
+import sys
+from pathlib import Path
+
+sys.dont_write_bytecode = True
+if str(Path(__file__).resolve().parent) not in sys.path:
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from dedup_merge import fingerprint
 from source_loader import doi
 
 
 FIELDS = ("title", "abstract", "authors", "venue", "year", "doi", "pmid", "pmcid",
-          "arxiv_id", "keywords", "reference_context")
+          "arxiv_id", "keywords", "reference_context", "body_text")
 WEIGHTS = {"title": 3.5, "abstract": 1.5, "keywords": 2.0, "authors": 1.0, "venue": 1.0,
            "year": 1.0, "doi": 5.0, "pmid": 5.0, "pmcid": 5.0, "arxiv_id": 5.0,
-           "reference_context": 0.7}
+           "reference_context": 0.7, "body_text": 0.8}
 STOP = set("a an as at and are be by can for from has have how in into is it of on or paper papers "
            "publication research related study studies that the their to use using with which what "
            "find search literature academic articles relevant results dataset".split())
@@ -29,7 +35,7 @@ def text(value):
 
 
 def normalize(value):
-    return unicodedata.normalize("NFKC", text(value)).casefold()
+    return re.sub(r"\s+", " ", unicodedata.normalize("NFKC", text(value)).casefold()).strip()
 
 
 def tokens(value):
@@ -141,20 +147,41 @@ def identities(record):
 
 def endpoint_keys(value):
     if isinstance(value, dict):
-        return {fingerprint(text(v)) for k, v in value.items()
-                if k.lower() in {"doi", "id", "title", "pmid", "pmcid", "paperid", "record_id", "work_id"} and v}
+        keys = set()
+        for name, item in value.items():
+            field = re.sub(r"[^a-z0-9]", "", name.lower())
+            if field in {"doi", "id", "title", "pmid", "pmcid", "paperid", "recordid", "workid", "arxivid"} and item:
+                keys.add(fingerprint(doi(item) or text(item)))
+            elif field in {"externalids", "identifiers", "citingpaper", "citedpaper", "target"}:
+                keys.update(endpoint_keys(item))
+        return keys
     return {fingerprint(doi(value) or text(value))} if value else set()
 
 
 def graph_links(records, graph):
-    index = {key: record["record_id"] for record in records for key in identities(record)}
+    index = {}
+    for record in records:
+        for identity in identities(record):
+            index.setdefault(identity, set()).add(record["record_id"])
+    def resolve_endpoint(endpoint):
+        matches = set()
+        if isinstance(endpoint, dict):
+            strong = {k: v for k, v in endpoint.items() if k.lower() != "title"}
+            matches = set().union(*(index.get(k, set()) for k in endpoint_keys(strong)))
+        if not matches:
+            matches = set().union(*(index.get(k, set()) for k in endpoint_keys(endpoint)))
+        if not matches and isinstance(endpoint, dict) and endpoint.get("citation_text"):
+            citation = fingerprint(endpoint["citation_text"])
+            matches = {r["record_id"] for r in records
+                       if len(fingerprint(r["title"])) >= 20 and fingerprint(r["title"]) in citation}
+        return sorted(matches) if len(matches) == 1 else []
     paths, contexts = [], {}
     for edge in graph:
-        left = sorted({index[x] for x in endpoint_keys(edge.get("source")) if x in index})
-        right = sorted({index[x] for x in endpoint_keys(edge.get("target")) if x in index})
+        left = resolve_endpoint(edge.get("source"))
+        right = resolve_endpoint(edge.get("target"))
         paths.append({**edge, "source_record_ids": left, "target_record_ids": right})
         for record_id in left + right:
-            contexts.setdefault(record_id, []).append(text(edge.get("context")))
+            contexts.setdefault(record_id, []).append(edge)
     return paths, contexts
 
 
@@ -213,18 +240,56 @@ def expanded_query(query, synonym_rules, allow_expand):
     return expression, list(dict.fromkeys(x for x in lexical if x))
 
 
+def observed_fields(record, field):
+    values = []
+    if record.get(field) and field in record["field_sources"]:
+        values.append((text(record[field]), record["field_sources"][field]))
+    for conflict in record.get("conflicts", []):
+        if conflict["field"] != field:
+            continue
+        for variant in conflict["values"]:
+            sources = [s for s in variant["sources"] if s in record["sources"]]
+            if sources and (text(variant["value"]), sources) not in values:
+                values.append((text(variant["value"]), sources))
+    return values
+
+
+def excerpt_for(value, term, field):
+    locator = ""
+    if field == "body_text":
+        for page in re.finditer(r"\[page:(\d+)\].*?(?=\[page:\d+\]|$)", value, re.S):
+            if contains(page.group(), term):
+                locator = "page:" + page.group(1)
+                value = page.group()
+                break
+    if len(value) > 500:
+        match = re.search(re.escape(term), value, re.I)
+        pos = match.start() if match else 0
+        begin = max(0, pos - 100)
+        value = value[begin:begin + 500]
+    return value, locator
+
+
 def execute(records, graph, plan, config, synonyms):
     graph, contexts = graph_links(records, graph)
     corpus = {}
     for record in records:
         fields = {f: text(record.get(f)) for f in FIELDS}
-        fields["reference_context"] = text(contexts.get(record["record_id"], []) + record.get("references", []))
+        for field in ("title", "abstract", "body_text", "doi", "pmid", "pmcid", "arxiv_id"):
+            variants = observed_fields(record, field)
+            if variants:
+                fields[field] = "\n".join(dict.fromkeys(value for value, _ in variants))
+        edges = contexts.get(record["record_id"], [])
+        record["reference_context"] = text([edge.get("context") for edge in edges])
+        record["reference_context_sources"] = [{"excerpt": text(edge.get("context")), "sources": [edge["provenance"]]}
+                                               for edge in edges if edge.get("context")]
+        fields["reference_context"] = record["reference_context"]
         corpus[record["record_id"]] = fields
         record["score"] = 0.0
         record["query_matches"] = []
         record["matched_evidence"] = []
         record["filter_reasons"] = filters(record, plan.get("filters", {}))
-    docs = {rid: Counter(tokens(" ".join(fields.values()))) for rid, fields in corpus.items()}
+    docs = {rid: Counter(tokens(re.sub(r"\[page:\d+\]", "", " ".join(fields.values())))) for rid, fields in corpus.items()}
     df = Counter(word for counts in docs.values() for word in counts)
     avg = sum(sum(c.values()) for c in docs.values()) / max(1, len(docs)) or 1
     weights = {**WEIGHTS, **config.get("field_weights", {})}
@@ -262,7 +327,7 @@ def execute(records, graph, plan, config, synonyms):
                 counts = docs[rid]
                 length = sum(counts.values())
                 bm25 = 0.0
-                for term in set(word for phrase in found for word in tokens(phrase)):
+                for term in sorted(set(word for phrase in found for word in tokens(phrase))):
                     count = counts[term]
                     idf = math.log(1 + (len(docs) - df[term] + 0.5) / (df[term] + 0.5))
                     bm25 += idf * count * 2.2 / (count + 1.2 * (0.25 + .75 * length / avg))
@@ -273,15 +338,24 @@ def execute(records, graph, plan, config, synonyms):
                          "subquestion_ids": query.get("subquestion_ids", [])}
                 record["query_matches"].append(match)
                 for field, matches in matching.items():
-                    if matches and field in record.get("field_sources", {}):
-                        value = fields[field]
-                        if len(value) > 500:
-                            pos = normalize(value).find(normalize(matches[0]))
-                            value = value[max(0, pos - 100):max(0, pos - 100) + 500]
-                        evidence = {"field": field, "excerpt": value, "terms": matches,
-                                    "sources": record["field_sources"][field]}
-                        if evidence not in record["matched_evidence"]:
-                            record["matched_evidence"].append(evidence)
+                    if matches and field == "reference_context":
+                        for entry in record["reference_context_sources"]:
+                            if any(contains(entry["excerpt"], term) for term in matches):
+                                evidence = {"field": field, **entry, "terms": matches}
+                                if evidence not in record["matched_evidence"]:
+                                    record["matched_evidence"].append(evidence)
+                    elif matches:
+                        for value, sources in observed_fields(record, field):
+                            local_matches = [term for term in matches if contains(value, term)]
+                            if not local_matches:
+                                continue
+                            excerpt, locator = excerpt_for(value, local_matches[0], field)
+                            evidence = {"field": field, "excerpt": excerpt, "terms": local_matches,
+                                        "sources": sources}
+                            if locator:
+                                evidence["locator"] = locator
+                            if evidence not in record["matched_evidence"]:
+                                record["matched_evidence"].append(evidence)
                 hits.append(rid)
             seen.update(hits)
             round_hits.update(hits)

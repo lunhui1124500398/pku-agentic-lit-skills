@@ -5,7 +5,12 @@ import json
 import os
 import re
 import tempfile
+import sys
 from pathlib import Path
+
+sys.dont_write_bytecode = True
+if str(Path(__file__).resolve().parent) not in sys.path:
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 
 def read_json(path, default=None):
@@ -335,7 +340,24 @@ def shape_result(canonical, case, aliases=None):
     result = project(canonical, schema, missing, aliases=aliases)
     if missing:
         canonical["uncertainty"].append("Contract fields lacking exact evidence or mapping: " + ", ".join(sorted(set(missing))[:100]))
-        if canonical.get("status") == "complete":
+        if canonical.get("status") in {"complete", "success"}:
             canonical["status"] = "partial"
         result = project(canonical, schema, [], aliases=aliases)
     return result, missing
+
+def success_status(case):
+    root = contract(case)
+    def values(schema, depth=0):
+        if depth > 5:
+            return []
+        schema = resolve(schema, root)
+        status = next((v for k, v in schema.get("properties", {}).items() if key(k) == "status"), None)
+        if status is not None:
+            return resolve(status, root).get("enum", [])
+        for name, child in schema.get("properties", {}).items():
+            if key(name) in {"result", "results", "mainresult", "output", "deliverable"}:
+                found = values(child, depth + 1)
+                if found:
+                    return found
+        return []
+    return "complete" if "complete" in values(root) else "success"
