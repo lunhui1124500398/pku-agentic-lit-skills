@@ -1,86 +1,66 @@
 ---
 name: traceable-literature-search
-description: >-
-  Search, screen and rank scientific literature from supplied local PDFs, database
-  snapshots, retained references and incremental import states. Produce evidence-backed
-  results with version deduplication, query traces and case-contract validation.
-  学术文献检索、多轮查询规划、关键词与同义词扩展、跨库去重与预印本版本合并、
-  PDF全文检索、增量入库比较与证据溯源。
+description: "Traceable offline academic literature search and screening with evidence, version-aware deduplication, local import reconciliation, and exact-contract synthesis. 可追溯离线学术文献检索、筛选、版本去重、增量导入核对与结构化结果审计。"
 ---
 
-# Traceable literature search v2
+# Traceable literature search v3
 
-Run from /skills/weekly-skill in Harbor. Use actual local input, the case contract
-and task instructions. The workflow is offline. A filename or domain label is not
-bibliographic evidence. Read the PDF content digest and inspect page text whenever
-the metadata and paper disagree. Aim for 6-10 actions within 900 seconds.
+Use the supplied offline case and documents. Each case defines its own exact output contract.
+Combine shell commands and targeted reads where possible (aim for 5-8 tool actions).
 
-## 1. Initialize and read the corpus brief
+## 1. Extract the fact-pack
 
-    python -I -X utf8 /skills/weekly-skill/scripts/search_pipeline.py init --task /input/task.md
+Run:
+```sh
+python -I -X utf8 /skills/weekly-skill/scripts/extract_fact_pack.py
+```
+Read `/input/case.json`, `/input/task.md` and `/app/work/fact_pack.md`.
+Check **Label vs PDF Discrepancies** first. Actual PDF content may contradict the label.
+The tool writes an early partial result, compact `facts.json`, and page-marked
+PDF text in `/app/work/pdf_texts/`. Review all supplied sources, including zero-hit works.
+The contract checklist is a guide. Read the actual schema in case.json.
 
-Read /input/case.json and /input/task.md as needed for exact criteria.
-Read /app/work/corpus_brief.md for the required fields, source inventory,
-actual PDF titles, identifiers, summaries and corpus terms. For ambiguities,
-read /app/work/pdf_digest.json or the relevant /app/work/pdf_texts/*.txt.
+## 2. Search in multiple rounds
 
-## 2. Write the query plan
+Write `/app/work/query_plan.json` based on the actual scientific question.
+Example structure (replace the example concepts):
+```json
+{"rounds":[
+  {"id":"R1","queries":[{"query":"title:interferometry AND calibration"}]},
+  {"id":"R2","queries":[{"query":"calibration OR \"instrument response\"","synonyms":[["calibration","calibrating"]]}]},
+  {"id":"R3","queries":[{"query":"noise OR uncertainty"}],"follow_references":true}
+]}
+```
+Run:
+```sh
+python -I -X utf8 /skills/weekly-skill/scripts/run_search_engine.py
+```
+Read `/app/work/search_brief.md`. Inspect targeted pages in `pdf_texts/*.txt` and
+original supplied records for scientific screening, especially conflicts and gaps.
+R1 is precise, R2 adds spelling/abbreviation/bilingual terminology, R3 targets gaps and
+follow-on citations. Record exact local matches and limits. `--auto-plan` is a fallback.
 
-Save /app/work/query_plan.json using actual case terminology and criteria.
+## 3. Synthesize the exact contract directly
 
-    {
-      "research_question": "Actual case question",
-      "subquestions": [{"id": "Q1", "question": "Specific information need"}],
-      "inclusion_criteria": ["Case criterion"],
-      "exclusion_criteria": ["Case criterion"],
-      "filters": {"year_min": null, "year_max": null, "exclude_types": [], "require_doi": false},
-      "rounds": [
-        {"id": "R1", "queries": [{"id": "Q1a", "query": "title:term AND (method OR approach)", "subquestion_ids": ["Q1"]}]},
-        {"id": "R2", "queries": [{"id": "Q1b", "terms": ["term", "synonym"], "synonyms": [["term", "synonym"]], "subquestion_ids": ["Q1"]}]},
-        {"id": "R3", "queries": [{"id": "Q1c", "terms": ["review", "boundary concept"]}], "follow_references": true}
-      ]
-    }
+Write a short `/app/work/build_result.py` that loads `facts.json` and `search_evidence.json`
+and writes `/app/output/result.json` using the exact case-defined field names, types,
+required fields, nested structures, enumerations and additionalProperties constraints.
+Use `W1`, `W2`, etc. to join works to ranked evidence and traces. Copy deterministic
+records, identifier values, field/page evidence, query rounds, dedup clusters, edge
+directions and import states where the contract asks for them. Use your own scientific
+judgment to explain inclusion/exclusion/borderline decisions, subquestion coverage,
+conflicts and coverage gaps for every key paper. Review PDF/label discrepancies explicitly.
+Do not infer novelty or library-new status from missing evidence. Never dump raw PDF
+text into JSON. Use bounded snippets with exact file and page locators.
+Write `/app/output/report.md` with the scientific rationale, limitations and sources,
+plus case-requested artifacts. Render a PNG/PDF preview if an Office/slide/diagram
+deliverable is requested. Run your builder. Python does not project the result schema.
 
-R1 is precise; R2 broadens spelling, abbreviations and related concepts;
-R3 uses gap queries and both directions of the retained citation graph.
-Boolean expressions support parentheses, quoted phrases, AND/OR/NOT, implicit
-AND and fields title, abstract, body_text, authors, venue, year, doi, pmid,
-pmcid, arxiv_id, keywords, reference_context. A terms list uses OR.
-Year ranges use year:2020..2024. Apply filters only when the case requires them.
+## 4. Audit and repair
 
-## 3. Execute and read the candidate brief
-
-    python -I -X utf8 /skills/weekly-skill/scripts/search_pipeline.py execute --task /input/task.md
-
-Read /app/work/agent_brief.md. It contains per-query counts and ranked C1, C2,
-... candidate IDs, source-backed snippets, version and import states.
-For uncertain candidates, open the relevant page text or
-/app/work/candidates_ranked.json. One targeted re-execution is enough if a
-material gap appears. Stop optional expansion by 720 seconds.
-
-## 4. Write semantic screening decisions
-
-Fill the generated /app/work/agent_decisions.json using the current short IDs.
-
-    {"decisions": {"C1": {"decision": "include", "relevance_rationale": "Concrete case-specific reason based on observed content", "subquestions": ["Q1"]},
-                   "C2": {"decision": "borderline", "relevance_rationale": "Specific missing or ambiguous evidence"}}}
-
-Use include, exclude or borderline. Review the small corpus, prioritize
-genuine content and case criteria, and explain conflicts or missing evidence.
-Optional matched_evidence contains field and excerpt. Quotes must occur in an
-observed candidate field. When omitted or unverified, the pipeline attaches
-verified lexical/PDF evidence or a source-backed anchor. Never invent
-metadata, evidence, citations, or coverage. Low-score filtered candidates
-need no repeated exclusion decision. See [field dictionary](docs/field-dictionary.md).
-
-## 5. Finalize and validate
-
-    python -I -X utf8 /skills/weekly-skill/scripts/search_pipeline.py finalize
-    python -I -X utf8 /skills/weekly-skill/scripts/validate_result.py
-
-Check /app/output/result.json and validation.json against the case contract.
-If specialized fields need mapping, use /app/work/contract_map.json as
-described in [output contract mapping](references/output-contract-mapping.md).
-Finalize and validate again if needed. Preserve partial status on structural
-failures and uncertainty on coverage or heuristic extraction. Finish by 780
-seconds where possible. The result never claims global novelty or live coverage.
+```sh
+python -I -X utf8 /skills/weekly-skill/scripts/audit_output.py
+```
+The audit is read-only for result.json. Fix the precise JSONPath in build_result.py,
+rerun the builder and audit until `valid: true`. Complete status requires actual
+case coverage. Describe any unresolved extraction or scientific uncertainty truthfully.

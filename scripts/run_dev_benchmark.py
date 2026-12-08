@@ -11,10 +11,12 @@ sys.dont_write_bytecode = True
 if str(Path(__file__).resolve().parent) not in sys.path:
     sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from case_io import read_json, write_json
-from dedup_merge import merge
-from query_engine import execute, normalize
-from source_loader import scan
+from contract_tools import read_json, write_json
+from run_search_engine import execute, normalize
+from extract_fact_pack import extract, scan
+from tempfile import TemporaryDirectory
+from time import perf_counter
+from shutil import copyfile
 
 ROOT = Path(__file__).resolve().parent.parent
 # Explicit work-level grading for computational protein structure prediction.
@@ -101,47 +103,60 @@ def metrics(rows):
 
 
 def main():
-    indexed = scan(ROOT / "benchmark" / "public_dev_corpus")
-    assert not indexed["warnings"], indexed["warnings"]
-    known = {r["doi"] for r in indexed["records"]}
-    assert set(GRADES) <= known and all(set(pair) <= known for pair in VERSION_PAIRS)
-    for ids, field in CONFLICT_LABELS:
-        observed = {r[field] for r in indexed["records"] if r["doi"] in ids and r[field]}
-        assert len(observed) > 1, (ids, field)
+    corpus = ROOT / "benchmark" / "public_dev_corpus"
+    start = perf_counter()
+    indexed = scan(corpus)
     naive = baseline(indexed["records"])
     v1 = metrics(naive)
     relevant = set().union(*(work_ids(ids) for ids, score, _ in naive if score > 0)) & GRADES.keys()
-    v1["Query-Round Incremental Recall"] = [{"round": "R1", "new_relevant": len(relevant),
-                                           "incremental_recall": round(len(relevant) / len(GRADES), 6)}]
-    records, _ = merge(indexed["records"])
-    # Same topic and snapshots, with observed alternative terminology and retained graph.
-    plan = {"rounds": [
-        {"id": "R1", "queries": [{"query": '"' + LITERAL + '"'}]},
-        {"id": "R2", "queries": [{"terms": [LITERAL, "protein folding", "interresidue orientations"],
-                                  "synonyms": [[LITERAL, "structure prediction", "tertiary structure prediction"]]}]},
-        {"id": "R3", "queries": [{"terms": ["CASP13", "protein data bank"]}], "follow_references": True},
+    v1["Query-Round Incremental Recall"] = [{"round":"R1","new_relevant":len(relevant),
+                                            "incremental_recall":round(len(relevant)/len(GRADES),6)}]
+    v1["runtime_seconds"] = round(perf_counter()-start,6)
+    v1["output_json_bytes"] = len(json.dumps([{"ids":sorted(ids),"score":score,"conflicts":sorted(conflicts)}
+                                              for ids,score,conflicts in naive],ensure_ascii=False).encode("utf-8"))
+    assert len(indexed["records"]) == 26, len(indexed["records"])
+    plan = {"rounds":[
+        {"id":"R1","queries":[{"query":'"protein structure prediction"'}]},
+        {"id":"R2","queries":[{"query":'"protein structure prediction" OR "protein folding" OR "interresidue orientations"',
+                              "synonyms":[["protein structure prediction","structure prediction","tertiary structure prediction"]]}]},
+        {"id":"R3","queries":[{"query":"CASP13 OR \"protein data bank\""}],"follow_references":True}
     ]}
-    records, trace, _ = execute(records, indexed["reference_graph"], plan,
-                                read_json(ROOT / "config" / "search_defaults.json"),
-                                read_json(ROOT / "config" / "synonym_rules.json"))
-    rows = [(set(r["alternate_ids"]["doi"]), r["score"], {c["field"] for c in r["conflicts"]}) for r in records]
-    v2 = metrics(rows)
-    by_id = {r["record_id"]: work_ids(r["alternate_ids"]["doi"]) for r in records}
-    seen = set()
-    increments = []
-    for round_id in ("R1", "R2", "R3"):
-        hits = set().union(*(by_id[rid] for t in trace if t["round"] == round_id for rid in t["hits"]))
-        new = (hits & GRADES.keys()) - seen
-        seen.update(new)
-        increments.append({"round": round_id, "new_relevant": len(new),
-                           "incremental_recall": round(len(new) / len(GRADES), 6)})
-    v2["Query-Round Incremental Recall"] = increments
-    result = {"development_only": True, "official_evaluation_claim": False,
-              "dataset": "Bundled public Crossref and Europe PMC snapshots",
-              "raw_records": len(indexed["records"]), "relevance_labeled_works": len(GRADES),
-              "version_labeled_pairs": len(VERSION_PAIRS), "baseline": v1, "skill_v2": v2}
-    write_json(ROOT / "benchmark" / "dev_benchmark_metrics.json", result)
-    print(json.dumps(result, ensure_ascii=False, sort_keys=True))
+    with TemporaryDirectory() as directory:
+        root=Path(directory)
+        material=root/"input"
+        material.mkdir()
+        for file in corpus.glob("*.json"):
+            copyfile(file,material/file.name)
+        case=material/"case.json"
+        write_json(case,{"case_id":"public-dev","output_contract":{"type":"object"},"development_only":True})
+        start=perf_counter()
+        facts=extract(case,material/"task.md",material,root/"work",root/"output")
+        evidence=execute(facts,plan,root/"work")
+        write_json(root/"work"/"search_evidence.json",evidence)
+        elapsed=perf_counter()-start
+        records={w["short_id"]:w for w in facts["works"]}
+        rows=[(set(records[r["short_id"]]["alternate_ids"]["doi"]),r["score"],
+               {c["field"] for c in records[r["short_id"]]["conflicts"]}) for r in evidence["ranked_works"]]
+        v3=metrics(rows)
+        by_id={wid:work_ids(w["alternate_ids"]["doi"]) for wid,w in records.items()}
+        seen=set()
+        increments=[]
+        for summary in evidence["round_summaries"]:
+            rid=summary["round"]
+            hits=set().union(*(by_id[wid] for t in evidence["query_trace"] if t["round"]==rid for wid in t["hits"]))
+            new=(hits & GRADES.keys())-seen
+            seen.update(new)
+            increments.append({"round":rid,"new_relevant":len(new),"incremental_recall":round(len(new)/len(GRADES),6)})
+        v3["Query-Round Incremental Recall"]=increments
+        v3["runtime_seconds"]=round(elapsed,6)
+        v3["output_json_bytes"]=(root/"work"/"search_evidence.json").stat().st_size
+        v3["facts_json_bytes"]=(root/"work"/"facts.json").stat().st_size
+    result={"development_only":True,"official_evaluation_claim":False,
+            "dataset":"Bundled public Crossref and Europe PMC snapshots",
+            "raw_records":len(indexed["records"]),"relevance_labeled_works":len(GRADES),
+            "version_labeled_pairs":len(VERSION_PAIRS),"baseline":v1,"skill_v3":v3}
+    write_json(ROOT/"benchmark"/"dev_benchmark_metrics.json",result)
+    print(json.dumps(result,ensure_ascii=False,indent=2))
 
 
 if __name__ == "__main__":

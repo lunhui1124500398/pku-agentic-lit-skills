@@ -1,80 +1,71 @@
-# Usage and methods (v2)
+# Usage and methods
 
-Python 3.10+ standard library. All default commands operate on local files.
-The optional PDF engines are detected at runtime. See [Skill](../SKILL.md)
-for the complete agent workflow.
+## Execution
 
-## Commands
+Install the package at /skills/weekly-skill. Inputs default to /input/case.json,
+/input/task.md and /input. Work files default to /app/work, deliverables to /app/output.
 
-From the Skill directory:
+```sh
+python -I -X utf8 /skills/weekly-skill/scripts/extract_fact_pack.py
+python -I -X utf8 /skills/weekly-skill/scripts/run_search_engine.py
+python -I -X utf8 /skills/weekly-skill/scripts/audit_output.py
+```
 
-    python -I -X utf8 scripts/search_pipeline.py init --case /input/case.json --task /input/task.md --input-root /input --work /app/work --output /app/output
-    # Read corpus_brief.md and write query_plan.json.
-    python -I -X utf8 scripts/search_pipeline.py execute --case /input/case.json --input-root /input --work /app/work --output /app/output
-    # Read agent_brief.md and fill agent_decisions.json.
-    python -I -X utf8 scripts/search_pipeline.py finalize --case /input/case.json --input-root /input --work /app/work --output /app/output
-    python -I -X utf8 scripts/validate_result.py --case /input/case.json --input-root /input --work /app/work --output /app/output
+The first and last commands accept --case, --work and --output. Extraction also
+accepts --task and --input-root. Search accepts --plan, --case, --task, --work,
+--output and --auto-plan. Write the exact-contract builder between search and audit.
 
-Override paths to reuse the Skill outside Harbor. An optional --plan argument
-chooses a query-plan file; otherwise work/query_plan.json is used.
-Initialization and execution publish a partial result for early recovery.
-Finalize projects the current canonical evidence to the case schema and
-records validation; the standalone validator independently rescans inputs.
+## Fact extraction
 
-## Retrieval and ranking
+The extractor scans local JSON/JSONL, XML, CSV/TSV, BibTeX, RIS, labeled text,
+Markdown tables and PDF files. It preserves original file/field locations, extracts
+bibliographic claims and reference/citation directions, and inventories unsupported
+files or parse failures. Declared paths are confined to the supplied input and
+organizer resource area. It writes an initial partial checkpoint if no result exists.
+If the schema requires unavailable evidence, the checkpoint is honest and the
+fact-pack records the unresolved schema constraints.
 
-1. The loader recognizes local JSON/JSONL, CSV/TSV, XML, BibTeX, RIS, labeled
-   text/Markdown, PDF, and explicit organizer resources. PDF text uses plain
-   pdftotext, fitz, pypdf, layout fallback and PDF Info in order. It retains
-   page-marked text, title/summary heuristics and reference locations.
-2. Queries match terms or Boolean expressions. Round two expands equivalent
-   terms, and round three walks the retained incoming and outgoing edges.
-   Full-text matching uses observed PDF text up to 60,000 characters per
-   record. Title, abstract and PDF variants remain searchable.
-3. Ranking uses BM25 (k1=1.2, b=0.75) over normalized terms plus query
-   coverage and field weights (title 3.5, keywords 2.0, abstract 1.5,
-   body_text 0.8, strong identifiers 5.0). The highest score across queries
-   is retained; graph-only matches receive 0.25. Semantic screening
-   separates include, borderline and exclude records.
-4. Exact identifiers link records. Compatible preprint/publication titles,
-   first author and years within two years permit version merging; observed
-   metadata conflicts and per-field sources remain visible. See
-   [deduplication rules](../references/dedup-and-provenance.md).
-5. Incremental comparison uses only explicit organizer import states.
-   Required schema fields are projected conservatively. The output contract
-   can use aliases, nested fields and JSON Schema references.
+PDF extraction tries plain pdftotext, fitz, pypdf, layout pdftotext and optional
+OCR on pages 1?2 under a 20-second OCR budget. A basic literal-stream fallback handles
+simple uncompressed text PDFs, then Info metadata is used if text is inaccessible.
+Actual first-page title, identifier, year and abstract previews are compared against
+associated metadata and label keywords. Full plain page-marked text is capped at
+80,000 characters per PDF and saved only in pdf_texts. Inspect the original PDF
+when text is unavailable or reading order is uncertain.
 
-## Artifacts
+Exact observed identifiers identify versions. Cross-version merges additionally
+require compatible titles, matching first-author surname and publication years within
+two years for a preprint/formal pair. Conflicting formal identifiers and different
+first authors constrain merging. Field-level conflicts retain their own provenance.
+Local import status is grounded in explicit snapshot labels.
 
-| Location | Purpose |
-|---|---|
-| work/corpus_brief.md | Question, required schema fields, actual PDF digest, corpus keywords and inventory (6 KB) |
-| work/pdf_digest.json, pdf_texts/ | Extraction methods, observed metadata and page-marked full text |
-| work/source_index.json, inventory.json | Original normalized records, source positions, warnings and advisory notes |
-| work/query_plan.json, query_log.json | Query plan, execution trace and filter counts |
-| work/agent_brief.md | Ranked candidates and query rounds (8 KB) |
-| work/candidates_ranked.json, agent_decisions.json | Full candidate information and editable short-ID decisions |
-| work/execution.json, canonical_result.json | Execution state and complete canonical result |
-| output/result.json | Contract-shaped result |
-| output/candidates.json, ranked_results.json | Full evidence and ranked include/borderline records |
-| output/query_trace.json, dedup_clusters.json, reference_graph.json | Queries, versions, conflicts and retained graph |
-| output/incremental_state.json, change_records.json | Explicit local baseline, incoming, overlap and changes |
-| output/quality_audit.json | Review, conflicts, coverage and invalid decisions |
-| output/contract_check.json, validation.json | Schema and independent evidence validation |
-| output/search_report.md | Human-readable report and uncertainty |
+## Query plan
 
-The generated decision template starts with blank decisions. A valid decision
-and rationale can omit a quote; source-backed evidence is attached automatically.
-An unverified quote is dropped with an advisory note. Unknown identities and
-fabricated metadata are rejected. See [fields](field-dictionary.md) and
-[limitations](limitations.md).
+Example query objects use `query` (or `expression`), or `terms` for OR matching.
+Each round contains `id`, `queries`, optional `expand_synonyms`, `follow_references`,
+and `seed_records` / `seed_dois`. Synonym groups may be lists of equivalent terms or
+a mapping of a term to alternatives. Round 2 onwards expands equivalent concepts.
+Combine phrases and distinct concepts using NOT > AND (including implicit AND) > OR.
+Use parentheses and quoted phrases. Supported fields are title, abstract, body_text,
+authors, venue, year (including 2020..2024), doi, pmid, pmcid, arxiv_id, keywords and
+reference_context. Filters on plan, round or query accept year_min/year_max,
+exclude_types and require_doi. Missing year remains unknown. Trace each filter decision.
 
-## Verification and reuse
+Field-weighted BM25 combines term frequency, inverse document frequency and field
+length, plus positive-term coverage. Scores are retrieval signals. A one-hop graph
+follow round traverses both retained directions from matched or explicit seeds;
+additional rounds can extend the traversal. Edges retain their original direction.
+Search never writes result.json. Review all ranked works, including zero matches.
 
-    python -I -X utf8 scripts/self_test.py
-    python -I -X utf8 scripts/run_dev_benchmark.py
+## Synthesis and audit
 
-The regression suite uses synthetic fixtures and is offline. The development
-benchmark uses public Crossref and Europe PMC snapshots and explicit work-level
-labels. Modify the query plan or synonym groups for a new research question.
-The results are local development measurements, with no official score claim.
+Contract normalization supports local JSON Pointer references, composition, field
+lists and type dictionaries. Read the exact case-defined schema. Use a small builder
+to join facts and search evidence by short_id, select the requested fields and add
+scientific screening decisions and coverage limitations. Avoid copying the entire
+fact pack into every contract branch. Write result.json and report.md directly.
+
+The read-only audit checks schema, case identity, observed identifiers, source files,
+page range, graph directions, label discrepancies, offline coverage assertions and
+JSON size. Diagnostics identify JSONPaths. Fix the builder and rerun it and audit.
+The audit report is in work/audit_report.json.

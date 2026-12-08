@@ -1,40 +1,29 @@
-# Traceable Literature Search v2
+# Traceable literature search v3
 
-Offline-first Harbor Skill for Bohrium 5th Academic Efficiency Track Challenge 3.
-It ranks supplied scientific records, searches actual PDF text with page
-locators, links publication versions, reviews retained citations and compares
-organizer-local import states. Every result remains tied to observed sources.
+Bohrium 5th Academic Efficiency Track, Challenge 3. Offline-first academic literature
+retrieval and evidence-grounded synthesis for case-specific contracts.
 
-## Install and verify
+The four stages are fact extraction, multi-round search, direct scientific synthesis,
+and an independent read-only audit. See [SKILL.md](SKILL.md) for the short agent SOP.
+Raw PDF text is stored exclusively in capped page-marked work files. Structured records
+contain bounded metadata, snippets and source locators. The case, task and original files
+remain the authoritative evidence. The agent writes the final result directly.
 
-Copy this directory as the Skill directory (Harbor uses /skills/weekly-skill).
-Python 3.10+ is sufficient for metadata and query execution. Optional local
-pdftotext, PyMuPDF or pypdf enables rich PDF extraction. No package installation,
-API credentials or live network access is required.
+## Run locally
 
-From the Skill directory, run:
+Python 3.10+ standard library. Optional PDF tools are detected at runtime.
 
-    python -I -X utf8 scripts/self_test.py
-    python -I -X utf8 scripts/run_dev_benchmark.py
+```sh
+python -I -X utf8 scripts/self_test.py
+python -I -X utf8 scripts/run_dev_benchmark.py
+```
 
-Both emit JSON. The benchmark also writes benchmark/dev_benchmark_metrics.json.
-The benchmark is a development-only public-snapshot ablation with explicit
-labels and does not represent an official Harbor evaluation.
+The offline tests exercise actual binary PDFs, deceptive labels, nine large PDFs,
+nested custom contracts and adversarial audit failures. Benchmark metrics are
+development-only and make no official evaluation claim.
 
-## Run a case
-
-Follow [SKILL.md](SKILL.md) for the five-step agent workflow. All CLI paths
-can be overridden for a local input directory. Keep generated work and
-output artifacts outside this distribution and outside the source input tree.
-
-- [Usage and methods](docs/USAGE_AND_METHODS.md) covers commands and ranking.
-- [Field dictionary](docs/field-dictionary.md) describes the JSON interfaces.
-- [Benchmark](docs/benchmark.md) documents the public snapshots and measured metrics.
-- [Limitations](docs/limitations.md) explains scope and failure behavior.
-- [Minimal call](examples/minimal_call.md) shows a synthetic example.
-- [Deduplication and provenance](references/dedup-and-provenance.md) and
-  [contract mapping](references/output-contract-mapping.md) explain tricky cases.
-
-The scripts directory contains source_loader, dedup_merge, query_engine,
-case_io, search_pipeline, validate_result, self_test and run_dev_benchmark.
-The config directory supplies search weights and terminology groups.
+- [Usage and methods](docs/USAGE_AND_METHODS.md)
+- [Field dictionary](docs/field-dictionary.md)
+- [Benchmark and scoring protocol](docs/benchmark.md)
+- [Limitations](docs/limitations.md)
+- [Minimal direct synthesis example](examples/minimal_call.md)

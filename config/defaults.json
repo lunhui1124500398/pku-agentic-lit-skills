@@ -1,0 +1,28 @@
+{
+  "version": "3.0",
+  "field_weights": {
+    "title": 3.5,
+    "abstract": 1.5,
+    "keywords": 2.0,
+    "authors": 1.0,
+    "venue": 1.0,
+    "year": 1.0,
+    "doi": 5.0,
+    "pmid": 5.0,
+    "pmcid": 5.0,
+    "arxiv_id": 5.0,
+    "reference_context": 0.7,
+    "body_text": 0.8
+  },
+  "bm25": {
+    "k1": 1.2,
+    "b": 0.75
+  },
+  "limits": {
+    "pdf_text_chars": 80000,
+    "body_preview_chars": 1200,
+    "snippet_chars": 350,
+    "brief_bytes": 8192,
+    "result_bytes": 500000
+  }
+}

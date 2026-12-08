@@ -1,287 +1,267 @@
-"""Synthetic fixture and regression tests. No official evaluation data."""
+"""Offline synthetic regression suite. All records and adversarial identifiers are fixtures."""
 from __future__ import annotations
 
+import hashlib
 import json
-import argparse
-import io
-from contextlib import redirect_stdout
 import subprocess
 import sys
 import tempfile
 from pathlib import Path
+from time import perf_counter
 
 sys.dont_write_bytecode = True
 if str(Path(__file__).resolve().parent) not in sys.path:
     sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from case_io import contract, project, read_json, validate, write_json, write_text
-from dedup_merge import merge
-from query_engine import boolean_match, compare_import, expanded_query, execute
-from source_loader import scan, pdf_text
-from search_pipeline import init, run_execute, finalize
-from unittest.mock import patch
-from validate_result import validate_result
+from contract_tools import read_json, write_json, write_text, validate_schema, contract, make_partial_skeleton
+from extract_fact_pack import scan, extract
+from run_search_engine import boolean_match, execute
 
 SCRIPTS = Path(__file__).resolve().parent
 
 
-def run(script, *args, expected=0):
-    process = subprocess.run([sys.executable, "-I", "-X", "utf8", str(SCRIPTS / script), *map(str, args)],
-                             capture_output=True, text=True, encoding="utf-8", errors="replace")
-    if process.returncode != expected:
-        raise AssertionError(f"{script} exit {process.returncode}\n{process.stdout}\n{process.stderr}")
-    return process.stdout
+def run(name, *args, expected=0):
+    command = [sys.executable, "-I", "-X", "utf8", str(SCRIPTS/name), *map(str,args)]
+    result = subprocess.run(command, capture_output=True, text=True, encoding="utf-8", timeout=90)
+    assert result.returncode == expected, (command, result.returncode, result.stdout, result.stderr)
+    return result.stdout
 
 
-def test_formats(root):
-    material = root / "格式与空格 materials"
-    material.mkdir()
-    write_json(material / "oa.json", {"results": [{"id": "local-7", "display_name": "Synthetic optical measurement",
-                  "publication_year": 2020, "doi": "https://doi.org/10.0000/optical",
-                  "authorships": [{"author": {"display_name": "Demo Scientist"}}],
-                  "abstract_inverted_index": {"optical": [0], "measurement": [1]}}]})
-    write_json(material / "import.json", {"existing_records": ["local-7"], "new_records": ["local-7"]})
-    write_text(material / "records.jsonl", '{"title":"Synthetic numerical study","year":2021,"doi":"10.0000/numerical"}\n{bad}\n')
-    write_text(material / "europe.xml", "<response><resultList><result><title>Synthetic optical measurement</title>"
-               "<doi>10.0000/optical</doi><pubYear>2020</pubYear><authorList><author><fullName>Demo Scientist</fullName>"
-               "</author></authorList></result></resultList></response>")
-    write_text(material / "example.bib", "@article{synthetic, title={Synthetic {optical} measurement}, "
-               "doi={10.0000/optical}, year={2020}, author={Demo Scientist}}")
-    write_text(material / "publisher.tsv", "title\tdoi\tyear\tauthors\nSynthetic optical measurement\t10.0000/optical\t2020\tDemo Scientist\n")
-    write_text(material / "table.md", "|title|doi|year|\n|---|---|---|\n|Synthetic tabular record|10.0000/table|2020|\n")
-    write_text(material / "labeled.txt", "Title: Synthetic labeled record\nAuthors: Demo Scientist\nYear: 2020\n")
-    write_text(material / "environment" / "resources.yaml", "resources:\n  - records.jsonl\n")
-    # Tiny PDF Info-only fixture to exercise offline extraction/degradation.
-    (material / "document.pdf").write_bytes(b"%PDF-1.4\n1 0 obj\n<< /Title (Synthetic PDF metadata) "
-                                            b"/Author (Demo Scientist) /Subject (10.0000/pdf) >>\nendobj\n%%EOF\n")
-    indexed = scan(material)
-    assert any("malformed optional JSON line" in x for x in indexed["advisory_notes"])
-    records, clusters = merge(indexed["records"])
-    assert {"10.0000/optical", "10.0000/numerical", "10.0000/table"} <= {r["doi"] for r in records}
-    optical = next(r for r in records if r["doi"] == "10.0000/optical")
-    assert len(optical["sources"]) >= 6 and set(optical["import_states"]) == {"existing", "new"}
-    assert compare_import(records)[0]["overlap"] == [optical["record_id"]]
-    assert any(r["title"] == "Synthetic labeled record" for r in records)
-    assert any(r["title"] == "Synthetic PDF metadata" for r in records) or any("PDF" in w for w in indexed["warnings"])
-    expression, vocabulary = expanded_query({"query": "title:modeling"},
-                                           {"equivalent_terms": [["modeling", "modelling"]]}, True)
-    assert boolean_match(expression, {"title": "modelling"}) and "modelling" in vocabulary
+def pdf(path, pages):
+    """Write a genuine multi-page PDF with xref and standard Helvetica font."""
+    objects = [b"<< /Type /Catalog /Pages 2 0 R >>", b"",
+               b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>"]
+    kids = []
+    for lines in pages:
+        p = len(objects)+1
+        kids.append(f"{p} 0 R")
+        objects.append(f"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R >> >> /Contents {p+1} 0 R >>".encode())
+        escaped = [line.replace("\\","\\\\").replace("(","\\(").replace(")","\\)") for line in lines]
+        stream = ("BT /F1 9 Tf 30 750 Td 10 TL\n" + "\n".join(f"({line}) Tj T*" for line in escaped) + "\nET").encode("ascii")
+        objects.append(f"<< /Length {len(stream)} >>\nstream\n".encode()+stream+b"\nendstream")
+    objects[1] = f"<< /Type /Pages /Count {len(kids)} /Kids [{' '.join(kids)}] >>".encode()
+    data = bytearray(b"%PDF-1.4\n%\xe2\xe3\xcf\xd3\n")
+    offsets = [0]
+    for i,obj in enumerate(objects,1):
+        offsets.append(len(data))
+        data.extend(f"{i} 0 obj\n".encode()+obj+b"\nendobj\n")
+    xref=len(data)
+    data.extend(f"xref\n0 {len(offsets)}\n0000000000 65535 f \n".encode())
+    for offset in offsets[1:]:
+        data.extend(f"{offset:010d} 00000 n \n".encode())
+    data.extend(f"trailer\n<< /Size {len(offsets)} /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF\n".encode())
+    path.write_bytes(data)
 
 
+def formats(root):
+    root.mkdir()
+    write_json(root/"crossref.json",{"message":{"items":[{"title":["Synthetic optics"],"DOI":"10.0000/synthetic-optics","author":[{"given":"Ada","family":"Sample"}],"issued":{"date-parts":[[2021]]}}]}})
+    write_text(root/"epmc.xml","<resultList><result><title>Synthetic XML</title><pmid>999001</pmid><pubYear>2023</pubYear></result></resultList>")
+    write_json(root/"openalex.json",{"results":[{"display_name":"Synthetic OpenAlex","publication_year":2024,"authorships":[{"author":{"display_name":"Ada Sample"}}],"abstract_inverted_index":{"fixture":[0],"abstract":[1]}}]})
+    write_text(root/"paper.bib","@article{test, title={Synthetic BibTeX}, author={Ada Sample}, year={2022}}")
+    write_text(root/"paper.ris","TY  - JOUR\nTI  - Synthetic RIS\nPY  - 2020\nER  - \n")
+    write_text(root/"paper.csv","title,year\nSynthetic CSV,2021\n")
+    write_text(root/"paper.tsv","title\tyear\nSynthetic TSV\t2022\n")
+    write_text(root/"paper.md","| Title | Year |\n|---|---|\n| Synthetic Markdown | 2023 |\n")
+    write_text(root/"paper.txt","Title: Synthetic labeled text\nYear: 2024\n")
+    write_text(root/"paper.ndjson",'{"title":"Synthetic JSONL","year":2024}\n')
+    pdf(root/"paper.pdf",[["Synthetic binary optics paper","Ada Sample","Year: 2024","Abstract",
+                           "A synthetic demonstration of optical interferometry and calibrated imaging.",
+                           "Introduction","No real scholarly claims are made."]])
+    indexed=scan(root,root/"work")
+    titles={r["title"] for r in indexed["records"]}
+    for title in ("Synthetic optics","Synthetic XML","Synthetic OpenAlex","Synthetic BibTeX","Synthetic RIS","Synthetic CSV",
+                  "Synthetic TSV","Synthetic Markdown","Synthetic labeled text","Synthetic JSONL","Synthetic binary optics paper"):
+        assert title in titles,(title,titles,indexed["warnings"])
+    assert indexed["pdf_digest"][0]["page_count"]==1
 
-def test_pdf(root):
-    material = root / "pdf"
-    material.mkdir()
-    (material / "paper.pdf").write_bytes(b"%PDF-1.4")
-    write_json(material / "paper.json", {"title": "Conflicting catalog title", "doi": "10.0000/pdf",
-                                        "year": 2021, "authors": ["Ada Example"]})
-    raw = ("Synthetic optical measurements of\nceramic interfaces\nAuthors: Ada Example\n"
-           "2023 doi:10.0000/pdf\nAbstract\nFirst portion of summary.\f"
-           "Second portion of summary.\nIntroduction\nRare interferometry signal.\n"
-           "References and Notes\nExample, A. (2020). A numbered study. PMID: 12345\n"
-           "Smith et al. (2019). Another study.\n[3] A third study. arXiv:2001.12345")
-    with patch("source_loader.pdf_text", return_value=(raw, {"Author": "Ada Example"}, "synthetic")):
-        indexed = scan(material)
-    candidate = next(r for r in indexed["records"] if r["body_text"])
-    assert candidate["title"] == "Synthetic optical measurements of ceramic interfaces", candidate
-    assert "Second portion" in candidate["abstract"]
-    assert any(e["target"].get("citation_text", "").startswith("Smith") for e in indexed["reference_graph"])
-    assert any(e["target"].get("pmid") == "12345" for e in indexed["reference_graph"])
-    assert any(e["target"].get("arxiv_id") == "2001.12345" for e in indexed["reference_graph"])
-    records, clusters = merge(indexed["records"])
-    assert any(c.get("kind") == "pdf_json_discrepancy" for c in records[0]["conflicts"])
-    ranked, trace, graph = execute(records, indexed["reference_graph"], {"rounds": [
-        {"id": "R1", "queries": [{"terms": ["interferometry"]}]}]}, {}, {})
-    assert any(e.get("locator") == "page:2" and e["field"] == "body_text" for e in ranked[0]["matched_evidence"])
-    assert indexed["pdf_digest"][0]["page_count"] == 2
-    case = {"case_id": "pdf-synthetic", "research_question": "interferometry",
-            "output_contract": {"case_id": "string", "status": "string", "candidates": "array",
-                                "uncertainty": "array"}}
-    write_json(material / "case.json", case)
-    work, out = root / "pdf_work", root / "pdf_output"
-    args = argparse.Namespace(input_root=material, task=None, plan=None)
-    with patch("source_loader.pdf_text", return_value=(raw, {"Author": "Ada Example"}, "synthetic")), redirect_stdout(io.StringIO()):
-        init(args, case, work, out)
-        assert (work / "pdf_digest.json").exists()
-        digest = read_json(work / "pdf_digest.json")[0]
-        assert "[page:2]" in (work / digest["text_file"]).read_text(encoding="utf-8")
-        write_json(work / "query_plan.json", {"rounds": [{"id": "R1", "queries": [{"terms": ["interferometry"]}]}]})
-        run_execute(args, case, work, out)
-        write_json(work / "agent_decisions.json", {"decisions": [{"short_id": "C1", "decision": "include",
-                   "relevance_rationale": "Matches optical measurement", "matched_evidence": [
-                       {"field": "body_text", "excerpt": "RARE  interferometry\n signal."}]}]})
-        finalize(args, case, work, out)
-        assert read_json(out / "result.json")["status"] == "success"
-        assert read_json(out / "validation.json")["valid"]
-        evidence = read_json(out / "candidates.json")[0]["matched_evidence"][0]
-        assert evidence["locator"] == "page:2"
-        assert any("PDF heading heuristic" in n for n in read_json(out / "result.json")["uncertainty"])
-    # Verify plain Poppler is called first (no layout option).
-    from subprocess import CompletedProcess
-    with patch("source_loader.shutil.which", side_effect=lambda name: name if name == "pdftotext" else None), \
-         patch("source_loader.subprocess.run", return_value=CompletedProcess([], 0, b"page text", b"")) as run_pdf:
-        assert pdf_text(material / "paper.pdf")[2] == "pdftotext"
-        assert run_pdf.call_args.args[0] == ["pdftotext", str(material / "paper.pdf"), "-"]
 
+def stress(root):
+    material,work,out=root/"input",root/"work",root/"output"
+    material.mkdir(parents=True)
+    case=material/"case.json"
+    schema={"type":"object","additionalProperties":False,
+            "required":["case_id","status","screening_matrix","query_funnel","import_reconciliation","sources","uncertainty","change_records","reference_edges"],
+            "properties":{"case_id":{"type":"string"},"status":{"enum":["success","partial"]},
+                          "screening_matrix":{"type":"array","items":{"$ref":"#/$defs/screen"},"minItems":1},
+                          "query_funnel":{"type":"array","items":{"type":"object"}},
+                          "import_reconciliation":{"type":"object"},"sources":{"type":"array"},
+                          "uncertainty":{"type":"array","items":{"type":"string"}},"change_records":{"type":"array"},
+                          "reference_edges":{"type":"array","items":{"type":"object"}}},
+            "$defs":{"screen":{"type":"object","additionalProperties":False,"required":["short_id","title","decision","evidence"],
+                         "properties":{"short_id":{"type":"string"},"title":{"type":"string"},
+                                       "decision":{"enum":["include","exclude","borderline","pending"]},
+                                       "evidence":{"type":"array","items":{"type":"object"}}}}}}
+    write_json(case,{"case_id":"synthetic-stress","topic":"optical interferometry calibration","output_contract":{"result.json":{"json_schema":schema}}})
+    write_text(material/"task.md","Offline synthetic interferometry calibration and photon noise review.")
+    for i in range(1,10):
+        # Roughly 40KB of extractable text across 10 real pages, with a unique page-2 marker.
+        pages=[["Synthetic interferometry calibration paper "+str(i),"Ada Sample","Year: 2024",
+                f"DOI: 10.0000/synthetic-{i}","Abstract",
+                "Synthetic optics calibration and interferometry evidence for this fixture.","Introduction"]]
+        for j in range(2,11):
+            pages.append([f"Page evidence marker {i} {j}: photon noise calibration"]+
+                         ["Synthetic optical instrument response and interferometry calibration under fixture conditions." for _ in range(49)])
+        if i==1:
+            pages[-1]+=["References","[1] Sample 2024. Placeholder citation. doi:10.0000/synthetic-2"]
+        pdf(material/(f"paper-{i}.pdf" if i!=1 else "unrelated economic finance markets.pdf"),pages)
+    write_json(material/"unrelated economic finance markets.json",{"title":"Financial market equilibrium",
+               "year":2015,"pdf_file":"unrelated economic finance markets.pdf","doi":"10.0000/synthetic-label"})
+    write_json(material/"retained_reference_graph.json",{"edges":[{"source":"10.0000/synthetic-1",
+               "target":"10.0000/synthetic-2","direction":"cites"}]})
+    write_json(material/"baseline.json",{"records":[{"doi":"10.0000/synthetic-1"}]})
+    write_json(material/"incoming.json",{"records":[{"doi":"10.0000/synthetic-1"},{"doi":"10.0000/synthetic-2"}]})
+    args=["--case",case,"--input-root",material,"--task",material/"task.md","--work",work,"--output",out]
+    start=perf_counter()
+    run("extract_fact_pack.py",*args)
+    facts=read_json(work/"facts.json")
+    assert len(facts["pdf_digest"])==9
+    assert facts["pdf_label_discrepancies"],facts["pdf_digest"]
+    assert "Label vs PDF Discrepancies" in (work/"fact_pack.md").read_text(encoding="utf-8")
+    assert all(d["page_count"]==10 for d in facts["pdf_digest"]),facts["pdf_digest"]
+    assert all((work/d["text_file"]).stat().st_size>30_000 for d in facts["pdf_digest"])
+    assert facts["incremental_state"]["overlap"] and facts["incremental_state"]["new"],facts["incremental_state"]
+    checkpoint=read_json(out/"result.json")
+    assert checkpoint["status"]=="partial" and not validate_schema(checkpoint,schema),checkpoint
+    plan={"rounds":[{"id":"R1","queries":[{"query":'title:interferometry AND (title:calibration OR title:noise) NOT title:finance'}]},
+                    {"id":"R2","queries":[{"query":'body_text:"photon noise"',"synonyms":[["photon noise","shot noise"]]}]},
+                    {"id":"R3","queries":[{"query":"year:2020..2024 AND body_text:calibration"}],"follow_references":True}]}
+    write_json(work/"query_plan.json",plan)
+    run("run_search_engine.py","--plan",work/"query_plan.json","--work",work,"--output",out)
+    evidence=read_json(work/"search_evidence.json")
+    assert len(evidence["round_summaries"])==3
+    anchors=[e for r in evidence["ranked_works"] for e in r["matched_evidence"] if e["file"].startswith("pdf_texts/")]
+    assert anchors and any(e["locator"]=="page:2" for e in anchors),anchors[:4]
+    # Simulate direct agent synthesis in an ordinary script without projection.
+    builder=work/"build_result.py"
+    write_text(builder,'''import json
+from pathlib import Path
+work=Path(__file__).parent
+out=work.parent/"output"
+facts=json.loads((work/"facts.json").read_text(encoding="utf-8"))
+search=json.loads((work/"search_evidence.json").read_text(encoding="utf-8"))
+rows={r["short_id"]:r for r in search["ranked_works"]}
+result={"case_id":facts["case_id"],"status":"success",
+"screening_matrix":[{"short_id":w["short_id"],"title":w["title"],"decision":"include" if w["doi"]!="10.0000/synthetic-label" else "exclude",
+"evidence":rows[w["short_id"]]["matched_evidence"][:3]} for w in facts["works"]],
+"query_funnel":search["round_summaries"],"import_reconciliation":facts["incremental_state"],
+"sources":[{"file":d["file"],"locator":"page:1"} for d in facts["pdf_digest"]],
+"uncertainty":["PDF label discrepancy: supplied financial label conflicts with actual optics content. Offline corpus only."],
+"change_records":[{"action":"reviewed explicit local snapshots"}],
+"reference_edges":[{"source":"10.0000/synthetic-1","target":"10.0000/synthetic-2","relation":"cites"}]}
+(out/"result.json").write_text(json.dumps(result,ensure_ascii=False),encoding="utf-8")
+(out/"report.md").write_text("Synthetic offline screening. PDF label discrepancy investigated.",encoding="utf-8")
+''')
+    subprocess.run([sys.executable,"-I","-X","utf8",str(builder)],check=True,timeout=15)
+    resultpath=out/"result.json"
+    original=resultpath.read_bytes()
+    audit_args=["--case",case,"--work",work,"--output",out]
+    audit_start=perf_counter()
+    run("audit_output.py",*audit_args)
+    audit_time=perf_counter()-audit_start
+    assert resultpath.read_bytes()==original
+    for filename,limit in [(work/"facts.json",150_000),(work/"search_evidence.json",150_000),(resultpath,100_000)]:
+        content=filename.read_bytes()
+        assert len(content)<limit,(filename.name,len(content))
+        assert b'"body_text":' not in content and b'[page:1]\\n' not in content
+    assert (work/"fact_pack.md").stat().st_size<=8192
+    assert (work/"search_brief.md").stat().st_size<=8192
+    result=json.loads(original)
+    attacks=[
+        lambda r:r["uncertainty"].append("Unseen DOI 10.0000/fabricated"),
+        lambda r:r["uncertainty"].append("Fabricated PMID: 987654321"),
+        lambda r:r["uncertainty"].append("Fabricated PMCID PMC987654321"),
+        lambda r:r["uncertainty"].append("Fabricated arXiv: 2099.99999"),
+        lambda r:r["change_records"].append({"10.0000/fabricated":"unseen identifier key"}),
+        lambda r:r["change_records"].append({"short_id":next(w["short_id"] for w in facts["works"] if w["import_state"]=="unknown"),"new_to_library":True}),
+        lambda r:r["sources"].append({"file":"missing.pdf","locator":"page:1"}),
+        lambda r:r["sources"].append({"file":facts["pdf_digest"][0]["file"],"locator":"page:999"}),
+        lambda r:r["reference_edges"].append({"source":"10.0000/synthetic-2","target":"10.0000/synthetic-1","relation":"cites"}),
+        lambda r:r.pop("screening_matrix"),
+        lambda r:r["uncertainty"].append("x"*510_000),
+        lambda r:r["uncertainty"].append("[page:1]\nraw synthetic text"),
+        lambda r:r["uncertainty"].append("Live API search was performed"),
+        lambda r:r["uncertainty"].append("No prior research exists."),
+        lambda r:r.update(uncertainty=["Offline coverage only."]),
+    ]
+    for attack in attacks:
+        bad=json.loads(original)
+        attack(bad)
+        write_json(resultpath,bad)
+        before=resultpath.read_bytes()
+        run("audit_output.py",*audit_args,expected=1)
+        assert resultpath.read_bytes()==before
+    resultpath.write_bytes(original)
+    run("run_search_engine.py","--plan",work/"query_plan.json","--work",work,"--output",out)
+    assert resultpath.read_bytes()==original
+    run("audit_output.py",*audit_args)
+    print(json.dumps({"stress_pdf_count":9,"facts_bytes":(work/"facts.json").stat().st_size,
+                      "search_bytes":(work/"search_evidence.json").stat().st_size,"result_bytes":len(original),
+                      "audit_subprocess_seconds":round(audit_time,3),"elapsed_seconds":round(perf_counter()-start,3)}))
+
+
+def schema_tests():
+    schema={"type":"object","properties":{"x":{"allOf":[{"$ref":"#/$defs/a"},{"minimum":2}]},
+             "y":{"oneOf":[{"type":"string","minLength":3},{"type":"null"}]}},
+             "required":["x","y"],"additionalProperties":False,"$defs":{"a":{"type":"integer","maximum":4}}}
+    assert not validate_schema({"x":3,"y":None},schema)
+    assert validate_schema({"x":5,"y":"x","z":0},schema)
+    assert validate_schema({"x":True,"y":None},schema)
+    normalized=contract({"output_contract":{"result.json":{"schema":{"type":"object","properties":{"x":{"minLength":3},"y":{"type":"array","items":{},"uniqueItems":True}},"required":["x","y"]}}}})
+    assert not validate_schema({"x":"abc","y":[1,"text",True]},normalized)
+    assert validate_schema({"x":"a","y":[1,1.0]},normalized)
+    assert not validate_schema({"x":"abc","y":[1,True]},normalized)
+    assert not validate_schema(3,{"$ref":"#/$defs/allowed","$defs":{"allowed":True}})
+    assert validate_schema(3,{"$ref":"#/$defs/forbidden","$defs":{"forbidden":False}})
+    assert boolean_match('title:optics AND (title:calibration OR abstract:simulation) NOT year:2010..2019',
+                         {"title":"optics calibration","abstract":"","year":"2024"})
+    assert not boolean_match("optics AND NOT (calibration OR simulation)",{"title":"optics calibration"})
+
+
+def graph_and_versions(root):
+    material=root/"input"
+    material.mkdir(parents=True)
+    case=material/"case.json"
+    write_json(case,{"case_id":"synthetic-graph","output_contract":{"type":"object"}})
+    write_json(material/"metadata.json",{"papers":[
+        {"title":"Synthetic spectral reconstruction method","authors":["Ada Sample"],"year":2022,
+         "doi":"10.0000/synthetic-preprint","type":"posted-content"},
+        {"title":"Synthetic spectral reconstruction method: a study","authors":["Ada Sample"],"year":2023,
+         "doi":"10.0000/synthetic-formal","type":"journal-article"},
+        {"title":"Synthetic spectral reconstruction method: a study","authors":["Ben Example"],"year":2023,
+         "doi":"10.0000/synthetic-collision","type":"journal-article"},
+        {"title":"Synthetic unique graph seed","authors":["Cam Demo"],"year":2024,
+         "doi":"10.0000/synthetic-seed","type":"journal-article",
+         "cited_by":[{"doi":"10.0000/synthetic-formal"}]}
+    ]})
+    write_json(material/"local_import_state.json",{"baseline":[],"incoming":[{"doi":"10.0000/synthetic-seed"}]})
+    facts=extract(case,material/"task.md",material,root/"work",root/"output")
+    assert len(facts["works"])==3
+    merged=next(w for w in facts["works"] if "10.0000/synthetic-formal" in w["alternate_ids"]["doi"])
+    assert set(merged["alternate_ids"]["doi"])=={"10.0000/synthetic-formal","10.0000/synthetic-preprint"}
+    assert {c["field"] for c in merged["conflicts"]}>={"doi","year"}
+    seed=next(w for w in facts["works"] if w["doi"]=="10.0000/synthetic-seed")
+    assert seed["import_state"]=="new" and merged["import_state"]=="unknown"
+    plan={"rounds":[{"id":"R1","queries":["title:unique"]},
+                    {"id":"R2","queries":[],"follow_references":True},
+                    {"id":"R3","queries":["title:spectral"],"filters":{"year_max":2020}}]}
+    evidence=execute(facts,plan,root/"work")
+    assert evidence["round_summaries"][1]["new_count"]==1
+    graph_trace=next(t for t in evidence["query_trace"] if t["query_id"]=="retained-reference")
+    assert graph_trace["traversals"][0]["edge"]["direction"]=="cited_by"
+    assert evidence["round_summaries"][2]["hit_count"]==0 and evidence["filtered_works"]
 
 
 def main():
-    with tempfile.TemporaryDirectory(prefix="lit_skill_test_") as directory:
-        root = Path(directory)
-        test_formats(root)
-        test_pdf(root)
-        input_root, work, out = root / "input", root / "work", root / "output"
-        input_root.mkdir()
-        article = {"title": ["Synthetic ceramic thermal modelling"], "DOI": "10.0000/example-journal",
-                   "author": [{"given": "Ada", "family": "Example"}], "published": {"date-parts": [[2024]]},
-                   "container-title": ["Synthetic Materials Journal"], "type": "journal-article",
-                   "abstract": "Thermal modelling estimates ceramic conductivity.", "is-referenced-by-count": 3,
-                   "reference": [{"DOI": "10.0000/example-review"}],
-                   "citations": [{"doi": "10.0000/example-forward"}]}
-        preprint = {"title": "Synthetic ceramic thermal modeling", "doi": "10.0000/example-preprint",
-                    "authors": ["Ada Example"], "year": 2022, "venue": "Preprint archive", "type": "preprint"}
-        # Same title punctuation plus formal/preprint year difference.
-        preprint["title"] = "Synthetic ceramic thermal modelling: early version"
-        review = {"title": "Synthetic review of insulation", "doi": "10.0000/example-review",
-                  "authorString": "Test, Bea", "pubYear": "2022", "journalTitle": "Example Review",
-                  "abstractText": "Insulation and heat flow methods.", "pmid": "123456",
-                  "pubType": "review"}
-        write_json(input_root / "crossref.json", {"message": {"items": [article, preprint]}})
-        write_json(input_root / "europepmc.json", {"resultList": {"result": [
-            {"title": "Synthetic ceramic thermal modelling", "doi": "https://doi.org/10.0000/EXAMPLE-JOURNAL",
-             "authorString": "Example, Ada", "pubYear": "2023", "journalTitle": "Synthetic Materials Journal",
-             "abstractText": "Ceramic thermal modeling is evaluated.", "pmid": "456789"}, review]}})
-        write_json(input_root / "forward.json", {"title": "Synthetic future note", "doi": "10.0000/example-forward",
-                                                    "year": 2025, "authors": ["Ada Example"]})
-        write_text(input_root / "optional.jsonl", "{bad}\n")
-        write_json(input_root / "import_state.json", {"existing": ["10.0000/example-journal"],
-                   "staged": ["10.0000/example-preprint", "10.0000/example-review"]})
-        write_json(input_root / "reference_graph.json", {"edges": [{"source": article["DOI"],
-                   "target": review["doi"], "context": "Retained reference edge"}]})
-        write_text(input_root / "extra.ris", "TY  - JOUR\nTI  - Synthetic archival note\nAU  - Test, Sam\nPY  - 2020\nER  -\n")
-        write_text(input_root / "extra.csv", "title,doi,year,authors\nSynthetic archival note,10.0000/example-note,2020,Test Sam\n")
-        properties = {
-            "case_id": {"type": "string"}, "status": {"type": "string", "enum": ["partial", "complete"]},
-            "candidate_set": {"type": "array", "items": {"type": "object", "properties": {
-                "title": {"type": "string"}, "doi": {"type": "string"},
-                "publication_year": {"type": ["integer", "null"]}, "sources": {"type": "array"}},
-                "required": ["title", "doi", "publication_year", "sources"]}},
-            "ranked_results": {"type": "array"}, "query_trace": {"type": "array"},
-            "dedup_clusters": {"type": "array"}, "incremental_state": {"type": "object"},
-            "change_records": {"type": "array"}, "uncertainty": {"type": "array", "items": {"type": "string"}},
-            "sources": {"type": "array"},
-            "paper_names": {"type": "array", "items": {"type": "string"}}
-        }
-        case = {"example_only": True, "case_id": "synthetic-validation", "research_question": "Ceramic thermal modelling",
-                "output_contract": {"type": "object", "properties": properties, "required": list(properties),
-                                    "additionalProperties": False}}
-        case_path = input_root / "case.json"
-        write_json(case_path, case)
-        write_text(input_root / "task.md", "Synthetic example only. Search ceramic thermal modelling.")
-        flags = ["--case", case_path, "--input-root", input_root, "--work", work, "--output", out]
-        run("search_pipeline.py", "init", *flags)
-        assert read_json(out / "result.json")["status"] == "partial"
-        assert 0 < (work / "corpus_brief.md").stat().st_size <= 6000
-        assert not validate(read_json(out / "result.json"), contract(case))
-        plan = {"research_question": "Ceramic thermal modelling", "rounds": [
-            {"id": "R1", "queries": [{"id": "a", "query": 'title:ceramic AND "thermal modelling"'}]},
-            {"id": "R2", "queries": [{"id": "b", "terms": ["modeling"]}]},
-            {"id": "R3", "queries": [{"id": "c", "terms": ["unmatched synthetic phrase"]}], "follow_references": True}]}
-        write_json(work / "query_plan.json", plan)
-        write_json(work / "contract_map.json", {"$.paper_names": "candidates", "$.paper_names[*]": "title"})
-        run("search_pipeline.py", "execute", *flags, "--plan", work / "query_plan.json")
-        assert 0 < (work / "agent_brief.md").stat().st_size <= 8000
-        candidates = read_json(work / "candidates_ranked.json")
-        assert candidates[0]["short_id"] == "C1"
-        assert {e["direction"] for e in read_json(out / "reference_graph.json")} >= {"cites", "cited_by"}
-        forward = next(r for r in candidates if r["doi"] == "10.0000/example-forward")
-        assert any(m["query_id"] == "retained-reference" for m in forward["query_matches"])
-        backward = next(r for r in candidates if r["doi"] == "10.0000/example-review")
-        assert any(m["query_id"] == "retained-reference" for m in backward["query_matches"])
-
-        ceramic = next(r for r in candidates if r["doi"] == article["DOI"])
-        assert len(ceramic["versions"]) >= 4, ceramic["versions"]
-        assert any(x["field"] == "year" for x in ceramic["conflicts"])
-        assert set(ceramic["import_states"]) == {"existing", "staged"}
-        assert read_json(out / "incremental_state.json")["new_count"] == 1
-        assert any(t["round"] == "R1" and t["hit_count"] >= 1 for t in read_json(work / "query_log.json"))
-        run("search_pipeline.py", "finalize", *flags)
-        run("validate_result.py", *flags)
-        decisions = []
-        for record in candidates:
-            decisions.append({"short_id": record["short_id"], "decision": "include" if record == ceramic else "borderline",
-                              "relevance_rationale": "Synthetic title-based example", "subquestions": ["Q1"]})
-        write_json(work / "agent_decisions.json", {"decisions": decisions})
-        run("search_pipeline.py", "finalize", *flags)
-        run("validate_result.py", *flags)
-        report = read_json(out / "validation.json")
-        assert report["valid"], report
-        result = read_json(out / "result.json")
-        assert result["status"] == "complete", result["uncertainty"]
-        assert not read_json(out / "quality_audit.json")["invalid_decisions"]
-        assert any("malformed optional" in x for x in result["uncertainty"])
-        case["output_contract"]["properties"]["status"]["enum"] = ["partial", "success"]
-        write_json(case_path, case)
-        write_json(work / "agent_decisions.json", {"decisions": {"C1": {"decision": "include",
-              "relevance_rationale": "Synthetic test", "matched_evidence": ["Unobserved quote"]}}})
-        run("search_pipeline.py", "finalize", *flags)
-        run("validate_result.py", *flags)
-        result = read_json(out / "result.json")
-        assert result["status"] == "success", result["uncertainty"]
-        assert any("unverified evidence quote dropped" in x for x in result["uncertainty"])
-        assert result["paper_names"] == [r["title"] for r in result["candidate_set"]]
-        aliases = read_json(work / "contract_map.json")
-        result["candidate_set"][0]["doi"] = "10.0000/not-in-source"
-        negative = validate_result(case, result, read_json(work / "canonical_result.json"), scan(input_root), aliases)
-        assert not negative["valid"], negative
-        write_json(work / "agent_decisions.json", {"decisions": [{"short_id": "C1", "doi": "10.0000/not-in-source",
-                   "decision": "include", "relevance_rationale": "Injected identity"}]})
-        run("search_pipeline.py", "finalize", *flags)
-        assert read_json(out / "result.json")["status"] == "partial"
-        assert read_json(out / "quality_audit.json")["invalid_decisions"] == ["C1"]
-        write_json(work / "agent_decisions.json", {"decisions": [{"doi": article["DOI"], "decision": "include",
-                   "relevance_rationale": "Observed DOI"}]})
-        run("search_pipeline.py", "finalize", *flags)
-        run("validate_result.py", *flags)
-        assert read_json(out / "result.json")["status"] == "success"
-        write_json(work / "agent_decisions.json", {"decisions": [{"record_id": ceramic["record_id"],
-                   "decision": "include", "relevance_rationale": "Observed record ID"}]})
-        run("search_pipeline.py", "finalize", *flags)
-        assert read_json(out / "quality_audit.json")["semantic_reviewed"] == 1
-        collision_dir = root / "collision"
-        collision_dir.mkdir()
-        write_json(collision_dir / "journal.json", {"items": [
-            {"title": "Synthetic exact same title", "doi": "10.0000/collision-a", "authors": ["Ada Example"], "year": 2024, "type": "journal-article"},
-            {"title": "Synthetic exact same title", "doi": "10.0000/collision-b", "authors": ["Bea Other"], "year": 2024, "type": "journal-article"}]})
-        assert len(merge(scan(collision_dir)["records"])[0]) == 2
-        assert boolean_match('title:ceramic AND ("thermal modelling" OR "heat flow") NOT review',
-                             {"title": "ceramic thermal modelling"})
-        assert not boolean_match('ceramic AND NOT modelling', {"title": "ceramic thermal modelling"})
-        for contract_value in ({"fields": [{"name": "status", "type": "string"}]},
-                               {"case_id": "string", "candidates": "array"},
-                               {"fields": ["case_id", "status"]}):
-            assert contract({"output_contract": contract_value})["type"] == "object"
-        nested = contract({"output_contract": {"properties": {"results": {"type": "array",
-                           "items": {"$ref": "#/$defs/paper"}}}, "required": ["results"],
-                           "$defs": {"paper": {"type": "object", "properties": {"title": {"type": "string"}},
-                                               "required": ["title"], "additionalProperties": False}}}})
-        shaped = project({"ranked_results": [{"title": "Example"}]}, nested, [])
-        assert not validate(shaped, nested)
-        empty_input = root / "empty"
-        empty_input.mkdir()
-        empty_case = {"case_id": "empty", "output_contract": {"case_id": "string", "status": "string",
-                      "candidates": "array", "sources": "array", "uncertainty": "array"}}
-        write_json(empty_input / "case.json", empty_case)
-        empty_flags = ["--case", empty_input / "case.json", "--input-root", empty_input,
-                       "--work", root / "empty_work", "--output", root / "empty_output"]
-        run("search_pipeline.py", "init", *empty_flags)
-        run("search_pipeline.py", "execute", *empty_flags)
-        run("search_pipeline.py", "finalize", *empty_flags)
-        run("validate_result.py", *empty_flags)
-        assert read_json(root / "empty_output" / "result.json")["candidates"] == []
-        print(json.dumps({"valid": True, "development_only": True, "official_evaluation_claim": False, "example_only": True, "tests": "pipeline, format adapters, PDF reading order and page evidence, Author-Year references, both citation directions, brief bounds, short ID and DOI decisions, status enums, advisory handling, nested contracts, version conflicts and collisions, import, provenance, empty input, injected DOI rejection"},
-                         ensure_ascii=False))
+    schema_tests()
+    with tempfile.TemporaryDirectory() as directory:
+        root=Path(directory)
+        formats(root/"formats")
+        graph_and_versions(root/"graph")
+        stress(root/"stress")
+    print(json.dumps({"valid":True,"development_only":True,"official_evaluation_claim":False,
+                      "tests":"schema, formats, real PDFs, adversarial labels, stress, direct synthesis, audit rejections"}))
 
 
-if __name__ == "__main__":
+if __name__=="__main__":
     main()

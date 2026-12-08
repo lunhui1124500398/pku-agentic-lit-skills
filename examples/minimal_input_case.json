@@ -5,22 +5,94 @@
   "papers": [
     {
       "title": "Synthetic ceramic thermal modelling",
-      "authors": ["Example Author"],
+      "authors": [
+        "Example Author"
+      ],
       "year": 2024,
       "venue": "Synthetic Example Journal",
       "abstract": "Synthetic demonstration of estimating ceramic conductivity."
     }
   ],
   "output_contract": {
-    "case_id": "string",
-    "status": "string",
-    "candidates": "array",
-    "ranked_results": "array",
-    "sources": "array",
-    "query_trace": "array",
-    "dedup_clusters": "array",
-    "incremental_state": "object",
-    "change_records": "array",
-    "uncertainty": "array"
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "case_id",
+      "status",
+      "screening_matrix",
+      "query_funnel",
+      "sources",
+      "uncertainty",
+      "change_records"
+    ],
+    "properties": {
+      "case_id": {
+        "type": "string"
+      },
+      "status": {
+        "enum": [
+          "success",
+          "partial"
+        ]
+      },
+      "screening_matrix": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "short_id",
+            "title",
+            "decision",
+            "rationale"
+          ],
+          "properties": {
+            "short_id": {
+              "type": "string"
+            },
+            "title": {
+              "type": "string"
+            },
+            "decision": {
+              "enum": [
+                "include",
+                "exclude",
+                "borderline"
+              ]
+            },
+            "rationale": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "query_funnel": {
+        "type": "array",
+        "items": {
+          "type": "object"
+        }
+      },
+      "sources": {
+        "type": "array",
+        "minItems": 1,
+        "items": {
+          "type": "object"
+        }
+      },
+      "uncertainty": {
+        "type": "array",
+        "minItems": 1,
+        "items": {
+          "type": "string"
+        }
+      },
+      "change_records": {
+        "type": "array",
+        "minItems": 1,
+        "items": {
+          "type": "object"
+        }
+      }
+    }
   }
 }

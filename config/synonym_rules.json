@@ -1,27 +1,117 @@
 {
-  "version": "1.0",
+  "version": "3.0",
   "equivalent_terms": [
-    ["optimization", "optimisation"],
-    ["modeling", "modelling"],
-    ["behavior", "behaviour"],
-    ["characterization", "characterisation"],
-    ["color", "colour"],
-    ["machine learning", "ML", "机器学习"],
-    ["artificial intelligence", "AI", "人工智能"],
-    ["natural language processing", "NLP", "自然语言处理"],
-    ["systematic review", "系统综述"],
-    ["meta-analysis", "meta analysis", "荟萃分析"],
-    ["randomized controlled trial", "randomised controlled trial", "RCT", "随机对照试验"],
-    ["finite element method", "FEM", "有限元法"],
-    ["density functional theory", "DFT", "密度泛函理论"],
-    ["molecular dynamics", "MD", "分子动力学"],
-    ["scanning electron microscopy", "SEM", "扫描电子显微镜"],
-    ["transmission electron microscopy", "TEM", "透射电子显微镜"],
-    ["X-ray diffraction", "XRD", "X射线衍射"],
-    ["principal component analysis", "PCA", "主成分分析"],
-    ["life cycle assessment", "LCA", "生命周期评价"],
-    ["remote sensing", "遥感"],
-    ["renewable energy", "可再生能源"]
+    [
+      "optimization",
+      "optimisation"
+    ],
+    [
+      "modeling",
+      "modelling"
+    ],
+    [
+      "behavior",
+      "behaviour"
+    ],
+    [
+      "characterization",
+      "characterisation"
+    ],
+    [
+      "color",
+      "colour"
+    ],
+    [
+      "machine learning",
+      "ML",
+      "机器学习"
+    ],
+    [
+      "artificial intelligence",
+      "AI",
+      "人工智能"
+    ],
+    [
+      "natural language processing",
+      "NLP",
+      "自然语言处理"
+    ],
+    [
+      "systematic review",
+      "系统综述"
+    ],
+    [
+      "meta-analysis",
+      "meta analysis",
+      "荟萃分析"
+    ],
+    [
+      "randomized controlled trial",
+      "randomised controlled trial",
+      "RCT",
+      "随机对照试验"
+    ],
+    [
+      "finite element method",
+      "FEM",
+      "有限元法"
+    ],
+    [
+      "density functional theory",
+      "DFT",
+      "密度泛函理论"
+    ],
+    [
+      "molecular dynamics",
+      "MD",
+      "分子动力学"
+    ],
+    [
+      "scanning electron microscopy",
+      "SEM",
+      "扫描电子显微镜"
+    ],
+    [
+      "transmission electron microscopy",
+      "TEM",
+      "透射电子显微镜"
+    ],
+    [
+      "X-ray diffraction",
+      "XRD",
+      "X射线衍射"
+    ],
+    [
+      "principal component analysis",
+      "PCA",
+      "主成分分析"
+    ],
+    [
+      "life cycle assessment",
+      "LCA",
+      "生命周期评价"
+    ],
+    [
+      "remote sensing",
+      "遥感"
+    ],
+    [
+      "renewable energy",
+      "可再生能源"
+    ],
+    [
+      "interferometry",
+      "干涉测量"
+    ],
+    [
+      "thermal conductivity",
+      "热导率"
+    ],
+    [
+      "uncertainty quantification",
+      "UQ",
+      "不确定性量化"
+    ]
   ],
   "expansion_rules": [
     "Use context-specific technical terms from the supplied question and observed records.",
