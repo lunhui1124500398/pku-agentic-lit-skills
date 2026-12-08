@@ -13,9 +13,9 @@ sys.dont_write_bytecode = True
 if str(Path(__file__).resolve().parent) not in sys.path:
     sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from contract_tools import read_json, write_json, write_text, validate_schema, contract, make_partial_skeleton
-from extract_fact_pack import scan, extract
-from run_search_engine import boolean_match, execute
+from contract_tools import read_json, write_json, write_text, validate_schema, contract, make_partial_skeleton, synthesize_search_draft
+from extract_fact_pack import scan, extract, title_match
+from run_search_engine import boolean_match, execute, endpoint_resolver
 
 SCRIPTS = Path(__file__).resolve().parent
 
@@ -91,7 +91,7 @@ def stress(root):
             "$defs":{"screen":{"type":"object","additionalProperties":False,"required":["short_id","title","decision","evidence"],
                          "properties":{"short_id":{"type":"string"},"title":{"type":"string"},
                                        "decision":{"enum":["include","exclude","borderline","pending"]},
-                                       "evidence":{"type":"array","items":{"type":"object"}}}}}}
+                                       "evidence":{"type":"array","minItems":1,"items":{"type":"object","additionalProperties":False,"required":["file","locator"],"properties":{"file":{"type":"string"},"locator":{"type":"string"},"snippet":{"type":"string"},"field":{"type":"string"},"terms":{"type":"array"}}}}}}}}
     write_json(case,{"case_id":"synthetic-stress","topic":"optical interferometry calibration","output_contract":{"result.json":{"json_schema":schema}}})
     write_text(material/"task.md","Offline synthetic interferometry calibration and photon noise review.")
     for i in range(1,10):
@@ -128,6 +128,9 @@ def stress(root):
                     {"id":"R3","queries":[{"query":"year:2020..2024 AND body_text:calibration"}],"follow_references":True}]}
     write_json(work/"query_plan.json",plan)
     run("run_search_engine.py","--plan",work/"query_plan.json","--work",work,"--output",out)
+    draft=read_json(out/"result.json")
+    assert draft["status"]=="success" and draft["screening_matrix"],draft
+    run("audit_output.py","--case",case,"--work",work,"--output",out)
     evidence=read_json(work/"search_evidence.json")
     assert len(evidence["round_summaries"])==3
     anchors=[e for r in evidence["ranked_works"] for e in r["matched_evidence"] if e["file"].startswith("pdf_texts/")]
@@ -143,7 +146,7 @@ search=json.loads((work/"search_evidence.json").read_text(encoding="utf-8"))
 rows={r["short_id"]:r for r in search["ranked_works"]}
 result={"case_id":facts["case_id"],"status":"success",
 "screening_matrix":[{"short_id":w["short_id"],"title":w["title"],"decision":"include" if w["doi"]!="10.0000/synthetic-label" else "exclude",
-"evidence":rows[w["short_id"]]["matched_evidence"][:3]} for w in facts["works"]],
+"evidence":rows[w["short_id"]]["matched_evidence"][:3] or [{k:w["sources"][0][k] for k in ("file","locator")}]} for w in facts["works"]],
 "query_funnel":search["round_summaries"],"import_reconciliation":facts["incremental_state"],
 "sources":[{"file":d["file"],"locator":"page:1"} for d in facts["pdf_digest"]],
 "uncertainty":["PDF label discrepancy: supplied financial label conflicts with actual optics content. Offline corpus only."],
@@ -167,7 +170,22 @@ result={"case_id":facts["case_id"],"status":"success",
     assert (work/"fact_pack.md").stat().st_size<=8192
     assert (work/"search_brief.md").stat().st_size<=8192
     result=json.loads(original)
+    # Non-citation and multi-hop summary provenance must not be treated as direct edges.
+    good=json.loads(original)
+    good["reference_edges"].extend([{"source":"10.0000/synthetic-2","target":"10.0000/synthetic-1","hops":2,"direction":"cites"},
+                                    {"source":"snapshot","target":"screening","relation":"derived_from"}])
+    good["sources"].extend([{"file":"baseline.json","locator":"/"},
+                            {"file":"baseline.json","locator":"/records"},
+                            {"file":"baseline.json","locator":"$.coarse_summary"}])
+    write_json(resultpath,good)
+    run("audit_output.py",*audit_args)
+    report=read_json(work/"audit_report.json")
+    assert report["valid"] and not report["errors"]
+    locator_warnings=[w for w in report["warnings"] if w["warning"]=="unverified JSON locator"]
+    assert len(locator_warnings)==1 and locator_warnings[0]["path"]==f"$.sources[{len(good['sources'])-1}]"
     attacks=[
+        lambda r:r["change_records"].append({"doi":"10.0000/synthetic-1","title":"Oceanic sediment transport dynamics"}),
+        lambda r:r["sources"].append({"file":anchors[0]["file"],"locator":anchors[0]["locator"],"snippet":"Fabricated quotation absent from source"}),
         lambda r:r["uncertainty"].append("Unseen DOI 10.0000/fabricated"),
         lambda r:r["uncertainty"].append("Fabricated PMID: 987654321"),
         lambda r:r["uncertainty"].append("Fabricated PMCID PMC987654321"),
@@ -215,6 +233,13 @@ def schema_tests():
     assert validate_schema(3,{"$ref":"#/$defs/forbidden","$defs":{"forbidden":False}})
     assert boolean_match('title:optics AND (title:calibration OR abstract:simulation) NOT year:2010..2019',
                          {"title":"optics calibration","abstract":"","year":"2024"})
+    records=[{"record_id":"W1","pmid":"123","title":"Optical sample"},
+             {"record_id":"W2","source_ids":["123"],"title":"Optical sample"}]
+    resolve=endpoint_resolver(records)
+    assert resolve({"pmid":"123"})==["W1"] and resolve({"id":"123"})==["W2"]
+    assert resolve({"title":"Optical sample"})==[]
+    a={"title":"Spectral analysis: Part I","authors":["Ada Sample"],"year":2022}
+    assert not title_match(a,{**a,"title":"Spectral analysis: Part II"})
     assert not boolean_match("optics AND NOT (calibration OR simulation)",{"title":"optics calibration"})
 
 
@@ -252,15 +277,80 @@ def graph_and_versions(root):
     assert evidence["round_summaries"][2]["hit_count"]==0 and evidence["filtered_works"]
 
 
+def embedded_references(root):
+    root.mkdir()
+    case=root/"case.json"
+    write_json(case,{"case_id":"embedded","output_contract":{"type":"object"}})
+    write_json(root/"baseline.json",{"records":[{"title":"Synthetic optics parent seed","author":"Ada Sample","year":2024,
+        "DOI":"10.0000/parent","referenceList":{"reference":[
+        {"DOI":"10.0000/child","unstructured":"Example, B. et al. Calibrated optical detector performance. Optics 12, 1-5 (2023).","journal-title":"Optics"},
+        {"key":"CR1","DOI":"10.0000/bare"}]},"referenced_works":["10.0000/bare2"]}]})
+    facts=extract(case,root/"task.md",root,root/"work",root/"output")
+    by_doi={w["doi"]:w for w in facts["works"]}
+    assert set(by_doi)=={"10.0000/parent","10.0000/child"},by_doi
+    child=by_doi["10.0000/child"]
+    assert child["title"]=="Calibrated optical detector performance" and child["import_state"]=="unknown",child
+    assert {"10.0000/bare","10.0000/bare2"}<=set(facts["known_ids"]["doi"])
+    ev=execute(facts,{"rounds":[{"queries":["title:parent"]},{"queries":[],"follow_references":True}]},root/"work")
+    assert ev["round_summaries"][1]["new_count"]==1,ev["query_trace"]
+    assert any(r["short_id"]==child["short_id"] and r["matched"] for r in ev["ranked_works"])
+    write_json(root/"work/query_plan.json",{"rounds":[{"queries":["title:parent"]},{"queries":[],"follow_references":True}]})
+    run("run_search_engine.py","--work",root/"work","--output",root/"output","--plan",root/"work/query_plan.json")
+    run("audit_output.py","--case",case,"--work",root/"work","--output",root/"output")
+    result=read_json(root/"output/result.json")
+    result["change_records"].append({"doi":child["doi"],"title":by_doi["10.0000/parent"]["title"]})
+    write_json(root/"output/result.json",result)
+    run("audit_output.py","--case",case,"--work",root/"work","--output",root/"output",expected=1)
+
+
+def draft_fallback(root):
+    material,work,out=root/"input",root/"work",root/"output"
+    material.mkdir(parents=True)
+    case=material/"case.json"
+    def custom_array(properties, minimum=1):
+        return {"type":"array","minItems":minimum,"maxItems":minimum,"uniqueItems":True,
+                "items":{"type":"object","required":list(properties),"properties":properties,"additionalProperties":False}}
+    schema={"type":"object","additionalProperties":False,
+            "required":["case_id","status","custom_records","custom_anchors","custom_notes"],
+            "properties":{"case_id":{"type":"string"},"status":{"enum":["success","partial"]},
+                "custom_records":custom_array({"short_id":{"type":"string","pattern":"^W[0-9]+$"},
+                                               "title":{"type":"string","minLength":1}},2),
+                "custom_anchors":custom_array({"file":{"type":"string","pattern":"^metadata[.]json$"},
+                                               "locator":{"type":"string","minLength":1}}),
+                "custom_notes":{"type":"array","minItems":1,"uniqueItems":True,
+                                "items":{"type":"string","pattern":"^Deterministic offline lexical screening"}}}}
+    write_json(case,{"case_id":"custom-arrays","topic":"optical calibration","output_contract":schema})
+    write_json(material/"metadata.json",{"papers":[
+        {"title":"Synthetic optical calibration fixture","doi":"10.0000/fallback-one","year":2024},
+        {"title":"Synthetic optical detector fixture","doi":"10.0000/fallback-two","year":2023}]})
+    run("extract_fact_pack.py","--case",case,"--input-root",material,"--work",work,"--output",out)
+    run("run_search_engine.py","--case",case,"--work",work,"--output",out,"--auto-plan")
+    run("audit_output.py","--case",case,"--work",work,"--output",out)
+    draft=read_json(out/"result.json")
+    facts=read_json(work/"facts.json")
+    assert draft["status"]=="success"
+    assert not validate_schema(draft,schema),draft
+    assert {(r["short_id"],r["title"]) for r in draft["custom_records"]}=={(w["short_id"],w["title"]) for w in facts["works"]}
+    assert draft["custom_anchors"][0]["file"]=="metadata.json"
+    assert draft["custom_notes"][0].startswith("Deterministic offline")
+    # A minimum beyond the supply of distinct observations remains unsatisfied.
+    schema["properties"]["custom_records"]["minItems"]=3
+    schema["properties"]["custom_records"]["maxItems"]=3
+    impossible=synthesize_search_draft(read_json(case),schema,facts,read_json(work/"search_evidence.json"))
+    assert len(impossible["custom_records"])==2 and validate_schema(impossible,schema)
+
+
 def main():
     schema_tests()
     with tempfile.TemporaryDirectory() as directory:
         root=Path(directory)
         formats(root/"formats")
+        embedded_references(root/"embedded")
         graph_and_versions(root/"graph")
         stress(root/"stress")
+        draft_fallback(root/"fallback")
     print(json.dumps({"valid":True,"development_only":True,"official_evaluation_claim":False,
-                      "tests":"schema, formats, real PDFs, adversarial labels, stress, direct synthesis, audit rejections"}))
+                      "tests":"schema, formats, real PDFs, adversarial labels, stress, direct synthesis, custom array fallback, locator warnings, audit rejections"}))
 
 
 if __name__=="__main__":

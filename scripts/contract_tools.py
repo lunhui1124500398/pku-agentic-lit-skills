@@ -351,3 +351,195 @@ def describe_contract(schema):
                 visit(child, path+f" ({op}[{i}])", required, depth+1)
     visit(schema, "$", True)
     return "\n".join(lines)
+
+
+def synthesize_search_draft(case, schema, facts, evidence):
+    """Project observed evidence into the case contract; screening is provisional."""
+    note = "Deterministic offline lexical screening; scientific inclusion and coverage require review."
+    if facts["pdf_label_discrepancies"]:
+        note += " PDF label discrepancies observed; inspect actual PDF content."
+    works = {w["short_id"]: w for w in facts["works"]}
+    candidates = []
+    for row in evidence["ranked_works"]:
+        w = works[row["short_id"]]
+        included = row["matched"] and not row["filtered_reasons"]
+        anchors = row["matched_evidence"] or [{k:s[k] for k in ("file","locator")} for s in w["sources"][:1]]
+        candidates.append({**w, **row, "id":w["short_id"], "evidence":anchors,
+                           "decision":"include" if included else "exclude",
+                           "reason":"Provisional local query match" if included else "Filtered or no lexical match",
+                           "included":included, "relevant":included,
+                           "source":anchors[0] if anchors else {}, "provenance":anchors, "new_to_library":w["import_state"]=="new"})
+    selected = [w for w in candidates if w["included"]]
+    excluded = [w for w in candidates if not w["included"]]
+    changes = facts["incremental_state"]["changes"] or [{"action":"review","description":note,"status":"unknown"}]
+    sources = [{"file":r["file"],"locator":"$" if r.get("format")==".json" else "page:1" if r.get("page_count") else "file",
+                **r} for r in facts["inventory"]]
+    pools = {}
+    def bind(value, *names):
+        pools.update({key(n):value for n in names})
+    bind(facts["case_id"], "case_id")
+    bind("success", "status")
+    bind(candidates,"candidates","results","papers","works","screening_matrix","ranked_works")
+    bind(selected,"selected_papers","included_works","included_papers","included")
+    bind(excluded,"excluded_works","excluded_papers","excluded")
+    bind(evidence["query_trace"],"query_trace","queries","search_queries")
+    bind(evidence["round_summaries"],"query_funnel","round_summaries","rounds")
+    bind(facts["dedup_clusters"],"dedup_clusters","duplicate_clusters")
+    bind(facts["incremental_state"],"incremental_state","import_reconciliation")
+    bind(evidence["reference_links"],"reference_edges","reference_links","reference_graph")
+    bind(facts["pdf_label_discrepancies"],"pdf_label_discrepancies")
+    bind(sources,"sources","source_inventory")
+    bind([note],"uncertainty","limitations","omissions","coverage_gaps")
+    bind(changes,"change_records")
+    bind(note,"summary","scope","description","report")
+    aliases = {"paperid":"shortid","workid":"shortid","recordid":"shortid","paper_title":"title",
+               "sourcefile":"file","path":"file","sourceanchor":"locator","anchor":"locator",
+               "excerpt":"snippet","evidences":"evidence","matchscore":"score","rationale":"reason",
+               "screeningdecision":"decision","relevance":"decision","importstatus":"importstate",
+               "relation":"direction","queryid":"queryid","roundid":"round","paper":"work"}
+    def project(sub, seed, name="", depth=0, fallback=False):
+        if depth > 25 or sub is False:
+            return None
+        if sub is True:
+            return seed
+        sub = resolve(sub,schema)
+        if not isinstance(sub,dict):
+            return seed
+        if "const" in sub:
+            return seed if fallback else sub["const"]
+        if "enum" in sub:
+            if fallback:
+                return seed
+            return next((v for v in sub["enum"] if equal(v,seed)),
+                        next((v for v in ("completed","complete","success","borderline","unknown","unverified","pending",None)
+                              if v in sub["enum"]),sub["enum"][0]))
+        for op in ("anyOf","oneOf"):
+            if op in sub:
+                for branch in sub[op]:
+                    item = project(branch,seed,name,depth+1,fallback)
+                    if not validate(item,sub,root=schema):
+                        return item
+        if "allOf" in sub:
+            combined = {k:v for k,v in sub.items() if k!="allOf"}
+            for branch in sub["allOf"]:
+                branch = resolve(branch,schema)
+                if isinstance(branch,dict):
+                    combined = {**combined,**branch,"properties":{**combined.get("properties",{}),**branch.get("properties",{})},
+                                "required":list(dict.fromkeys(combined.get("required",[])+branch.get("required",[])))}
+            return project(combined,seed,name,depth+1,fallback)
+        kind = sub.get("type","array" if "items" in sub else "object" if "properties" in sub or "required" in sub else None)
+        if isinstance(kind,list):
+            kind = next((k for k in kind if is_type(seed,k)),kind[0])
+        if kind=="object":
+            if fallback and not isinstance(seed,dict):
+                return seed
+            if isinstance(seed,list):
+                seed = {"items":seed,"records":seed,"rounds":seed,"count":len(seed)}
+            if not isinstance(seed,dict):
+                seed = {}
+            normalized = {key(k):v for k,v in seed.items()}
+            props = sub.get("properties",{})
+            if not props and sub.get("additionalProperties",True) is not False:
+                return seed
+            result = {}
+            for field in dict.fromkeys(sub.get("required",[])+list(props)):
+                k = key(field)
+                value = normalized.get(k,normalized.get(aliases.get(k,"")))
+                if value is None and (depth==0 or k in {"candidates","papers","works","screeningmatrix","querytrace","roundsummaries","selectedpapers","includedworks","excludedworks"}):
+                    value = pools.get(k)
+                if value is None:
+                    for child in ("source","evidence","provenance"):
+                        anchors = normalized.get(child)
+                        if isinstance(anchors,list):
+                            anchors = anchors[0] if anchors else {}
+                        if isinstance(anchors,dict):
+                            value = next((v for n,v in anchors.items() if key(n) in {k,aliases.get(k)}),None)
+                            if value is not None:
+                                break
+                if value is not None or (not fallback and field in sub.get("required",[])):
+                    result[field] = project(props.get(field,{}),value,field,depth+1,fallback)
+            return result
+        if kind=="array":
+            values = seed if isinstance(seed,list) else [seed] if seed is not None else []
+            items = []
+            for value in values:
+                item = project(sub.get("items",{}),value,name,depth+1,fallback)
+                if not sub.get("uniqueItems") or not any(equal(item,x) for x in items):
+                    items.append(item)
+                if len(items)>=sub.get("maxItems",len(values)):
+                    break
+            minimum = min(sub.get("minItems",0), sub.get("maxItems",float("inf")))
+            if not fallback and len(items) < minimum:
+                item_schema = sub.get("items",{})
+                # Custom arrays can reuse observed records, anchors or the review note.
+                # Bound semantic arrays must retain the meaning of their mapped pool.
+                pool = pools.get(key(name), None)
+                alternatives = pool if isinstance(pool,list) else [*candidates,*sources,note]
+                for value in alternatives:
+                    item = project(item_schema,value,name,depth+1,True)
+                    if validate(item,item_schema,root=schema) or any(equal(item,x) for x in items):
+                        continue
+                    items.append(item)
+                    if len(items) >= minimum:
+                        break
+            return items[:sub.get("maxItems",len(items))]
+        if kind=="string":
+            if fallback and key(name) in {"id","shortid","workid","recordid","paperid","doi","pmid","pmcid","arxivid"}:
+                return seed
+            if isinstance(seed,list):
+                seed = "; ".join(str(x) for x in seed)
+            if isinstance(seed,dict):
+                seed = seed.get("title") or seed.get("short_id") or seed.get("file") or seed.get("description") or note
+            if seed is None:
+                seed = "" if key(name) in {"doi","pmid","pmcid","arxivid","title","file","sourcefile","locator"} else note
+            return str(seed)[:sub.get("maxLength",16000)]
+        if kind in ("number","integer"):
+            if fallback:
+                return seed
+            value = seed if is_type(seed,"number") else len(seed) if isinstance(seed,list) else 0
+            value = max(sub.get("minimum",value),min(sub.get("maximum",value),value))
+            return int(value) if kind=="integer" else value
+        if kind=="boolean":
+            return seed if fallback else seed is True
+        if kind=="null":
+            return None
+        return seed
+    # Preserve readable canonical names for permissive contracts.
+    canonical_result = {"case_id":facts["case_id"],"status":"success","candidates":candidates,
+                        "query_trace":evidence["query_trace"],"round_summaries":evidence["round_summaries"],
+                        "dedup_clusters":facts["dedup_clusters"],"incremental_state":facts["incremental_state"],
+                        "reference_edges":evidence["reference_links"],"pdf_label_discrepancies":facts["pdf_label_discrepancies"],
+                        "sources":sources,"uncertainty":[note],"change_records":changes}
+    return project(schema,canonical_result) if isinstance(schema,dict) and (schema.get("properties") or schema.get("required") or "$ref" in schema) else canonical_result
+
+
+def write_auto_draft(case, facts, evidence, work, output, brief=""):
+    import hashlib
+    target, marker = Path(output)/"result.json", Path(work)/".auto_draft_hash"
+    if target.exists() and (not marker.exists() or hashlib.sha256(target.read_bytes()).hexdigest()!=marker.read_text(encoding="utf8").strip()):
+        return False
+    result = synthesize_search_draft(case,contract(case),facts,evidence)
+    from audit_output import audit
+    payload = json.dumps(result,ensure_ascii=False,separators=(",",":"),allow_nan=False)+"\n"
+    errors = audit(case,facts,result,len(payload.encode("utf8")),True,work)["errors"]
+    if errors:
+        write_json(Path(work)/"draft_validation.json",errors)
+        return False   # Impossible constraints must not be satisfied with invented works.
+    write_text(target,payload)
+    write_text(Path(output)/"report.md","# Provisional offline search draft\n\nScientific screening pending. Review PDF label discrepancies.\n\n"+brief)
+    write_text(marker,hashlib.sha256(target.read_bytes()).hexdigest())
+    return True
+
+
+def save_verified_result(result, case_path="/input/case.json", work="/app/work", output="/app/output", report_md=None):
+    """Audit before committing; leave the previous result untouched on failure."""
+    from audit_output import audit
+    work, output = Path(work), Path(output)
+    payload = json.dumps(result,ensure_ascii=False,separators=(",",":"),allow_nan=False)+"\n"
+    report = audit(read_json(case_path),read_json(work/"facts.json"),result,len(payload.encode("utf8")),
+                   report_md is not None or (output/"report.md").exists(),work,Path(case_path).parent)
+    if report["valid"]:
+        write_text(output/"result.json",payload)
+        if report_md is not None:
+            write_text(output/"report.md",report_md)
+    return report

@@ -113,6 +113,52 @@ def strings(value):
     return [scalar(x) for x in value or [] if scalar(x)]
 
 
+OUTGOING = {"reference", "references", "referencedworks", "citedpapers", "referencelist"}
+INCOMING = {"citation", "citations", "citedby", "citingworks", "citingpapers", "citationlist"}
+WRAPPERS = {"paper", "work", "citingpaper", "citedpaper"}
+
+
+def direction(value):
+    k = key(value)
+    return "cited_by" if k in INCOMING | {"incoming", "citedby"} else "cites" if k in OUTGOING | {"cites", "outgoing"} else "undirected"
+
+
+def reference_entries(value, path):
+    if isinstance(value, list):
+        for i, item in enumerate(value):
+            yield from reference_entries(item, f"{path}[{i}]")
+    elif isinstance(value, dict):
+        wrapper = next((k for k in value if key(k) in OUTGOING | INCOMING | WRAPPERS), None)
+        if wrapper and not any(key(k) in {"doi","title","articletitle","pmid","paperid"} for k in value):
+            yield from reference_entries(value[wrapper], path + "." + wrapper)
+        else:
+            yield value, path
+    elif value:
+        yield value, path
+
+
+def parse_reference(value, venue):
+    # Recognize standard author/title/journal boundaries, not arbitrary prose.
+    title = clean(value)
+    if venue:
+        title = re.split(r"\s+" + re.escape(venue) + r"(?:\s|$)", title, maxsplit=1, flags=re.I)[0]
+    else:
+        title = re.split(r"\.\s+(?:Preprint at|arXiv|bioRxiv|https?://|[A-Z][\w .&-]+\s+\d+[, :])", title, maxsplit=1)[0]
+    prefix = re.match(r"^(.+?\bet al\.(?:\s*\(\d{4}\)\.?)?|[^.]{2,80}\(\d{4}\)\.?|.*\b[A-Z]\.)(?:\s*,?\s+)(?=[A-Z0-9])", title)
+    initials = list(re.finditer(r"\b[A-Z]\.\s+(?=[A-Z][a-z]+(?:\s|[-:]))", title))
+    if initials and not (prefix and "et al." in prefix.group(1)):
+        prefix = initials[-1]
+    if not prefix:
+        prefix = re.match(r"^(.+?),\s+(?=[A-Z][a-z]+\s+[a-z])", title)
+    if not prefix:
+        return "", ""
+    author = re.split(r"\bet al\.|\(\d{4}\)|,| & ", title[:prefix.end()])[0].strip(" ,.")
+    title = title[prefix.end():].strip(" .,:")
+    title = re.sub(r"^\(\d{4}\)\.?\s*", "", title)
+    title = re.sub(r"\s*\(\d{4}\)\.?$", "", title).strip(" .")
+    return (title if len(content_words(title)) >= 3 else ""), author
+
+
 def record(obj, source, context):
     normalized = {key(k): (k, v) for k, v in obj.items()}
     paths = {}
@@ -164,12 +210,46 @@ def record(obj, source, context):
         abstract = " ".join(positions[p] for p in sorted(positions))
         paths["abstract"] = "abstract_inverted_index"
     authors = authors_of(get("authors", "author", "authors", "authorships", "authorList", "authorString", "citation_author"))
-    venue = scalar(get("venue", "container-title", "journalTitle", "journal", "publicationVenue", "venue", "source_title", "citation_journal_title", "prism:publicationName"))
+    venue = scalar(get("venue", "container-title", "journalTitle", "journal-title", "journal", "publicationVenue", "venue", "source_title", "citation_journal_title", "prism:publicationName"))
     if not venue and isinstance(obj.get("primary_location"), dict):
         venue = scalar(obj["primary_location"].get("source"))
         paths["venue"] = "primary_location.source"
     year = year_of(get("year", "publication_year", "pubYear", "year", "publication_date", "citation_publication_date", "published", "published-print",
                        "published-online", "issued", "publicationDate", "firstPublicationDate", "date"))
+    reference_text = scalar(get("reference_text", "unstructured", "reference_text", "citation_text"))[:1200]
+    parsed_title = False
+    if context.get("reference_entry"):
+        if reference_text:
+            parsed, leading = parse_reference(reference_text, venue)
+            if not title and parsed:
+                title, parsed_title = parsed, True
+                paths["title"] = paths["reference_text"]
+            if not authors and leading:
+                authors = [leading]
+                paths["authors"] = paths["reference_text"]
+            if not venue:
+                journal = re.search(r"\.\s+([A-Z][A-Za-z. &-]+?)\s+\d+[, :]\s*\d+", reference_text)
+                if journal:
+                    venue = journal.group(1).strip()
+                    paths["venue"] = paths["reference_text"]
+            if not year and year_of(reference_text):
+                year = year_of(reference_text)
+                paths["year"] = paths["reference_text"]
+            for field, pattern in REFERENCE_IDS.items():
+                match = re.search(pattern, reference_text)
+                if match and not locals().get(field):
+                    if field == "pmid": pmid = match.group(1)
+                    elif field == "pmcid": pmcid = match.group(1)
+                    else: arxiv = match.group(1)
+                    paths[field] = paths["reference_text"]
+            if not identifier and doi(reference_text):
+                identifier = doi(reference_text)
+                paths["doi"] = paths["reference_text"]
+        if not (len(content_words(title)) >= 3 or
+                (identifier or pmid or pmcid or arxiv) and (authors or year or venue or abstract or reference_text)):
+            return None
+        if parsed_title:
+            source = {**source, "title_from_reference": True}
     publication_type = scalar(get("type", "type", "publicationType", "publicationTypes", "pubType"))
     url = scalar(get("url", "URL", "landing_page_url", "article_url"))
     open_access = get("open_access", "isOpenAccess", "is_oa", "openAccess", "open_access")
@@ -188,7 +268,7 @@ def record(obj, source, context):
     if not title and not (identifier or pmid or pmcid or arxiv or (state and local_id)):
         return None
     if not (identifier or pmid or pmcid or arxiv or authors or year or venue or abstract or state
-            or context.get("paper_container")):
+            or context.get("paper_container") or context.get("reference_entry")):
         return None
     references = get("references", "reference", "references", "referenced_works", "cited_papers") or []
     keywords = strings(get("keywords", "keywords", "subject", "concepts", "meshHeadingList", "topic"))
@@ -209,7 +289,7 @@ def record(obj, source, context):
             "citation_count": cited, "url": url, "open_access": open_access,
             "publication_status": publication_status,
             "full_text_status": "local_pdf" if context.get("pdf") else "unverified",
-            "references": references if isinstance(references, list) else [references],
+            "reference_text": reference_text, "references": references if isinstance(references, list) else [references],
             "source_id": local_id, "sources": [source]}
 
 
@@ -244,7 +324,7 @@ def walk(obj, file, locator, context, records, graph):
         right = next((normalized[k] for k in ("target", "to", "cited", "citeddoi", "targetid", "todoi", "citedpaper", "targetdoi") if k in normalized), None)
         if left is not None and right is not None:
             graph.append({"source": left, "target": right, "context": normalized.get("context", ""),
-                          "direction": normalized.get("direction", normalized.get("relation", "cites")), "provenance": origin})
+                          "direction": normalized.get("direction", normalized.get("relation", "cites" if set(normalized) & {"citing","cited","citingdoi","citeddoi","citingpaper","citedpaper"} else "undirected")), "provenance": origin})
         if context.get("graph") and not (left is not None and right is not None):
             for name, child in obj.items():
                 if isinstance(child,dict) and (doi(name) or re.fullmatch(r"[A-Za-z0-9_-]+",name)):
@@ -260,24 +340,19 @@ def walk(obj, file, locator, context, records, graph):
                     if all(isinstance(item, str) or isinstance(item, dict) and
                            any(key(k) in {"doi", "id", "target", "cited", "title"} for k in item) for item in child):
                         for i, target in enumerate(child):
-                            graph.append({"source": name, "target": target, "context": "retained adjacency", "direction": "cites",
+                            graph.append({"source": name, "target": target, "context": "retained adjacency", "direction": "undirected",
                                           "provenance": {**origin, "locator": locator + "." + name + f"[{i}]"}})
         candidate = record(obj, origin, context)
         if candidate:
             records.append(candidate)
-            for i, ref in enumerate(candidate["references"]):
-                graph.append({"source": candidate["doi"] or candidate["source_id"] or candidate["title"],
-                              "target": ref, "context": "reference list", "direction": "cites",
-                              "provenance": {**origin, "locator": locator + "." +
-                                             origin_field(candidate, "references") + f"[{i}]"}})
-        if candidate:
+            endpoint = next(({k: candidate[k]} for k in IDS if candidate.get(k)),
+                            {"source_id": candidate["source_id"], "database": database} if candidate["source_id"] else {"title":candidate["title"]})
             for name, child in obj.items():
-                if key(name) in {"citations", "citedby", "citingworks", "citingpapers"}:
-                    targets = child if isinstance(child, list) else [child] if isinstance(child, (dict, str)) else []
-                    for i, target in enumerate(targets):
-                        graph.append({"source": candidate["doi"] or candidate["source_id"] or candidate["title"],
-                                      "target": target, "direction": "cited_by", "context": "citation list",
-                                      "provenance": {**origin, "locator": locator + "." + name + f"[{i}]"}})
+                if key(name) in OUTGOING | INCOMING:
+                    for target, target_path in reference_entries(child, locator + "." + name):
+                        graph.append({"source": endpoint, "target": target,
+                                      "direction": direction(name), "context": "reference list",
+                                      "provenance": {**origin, "locator": target_path}})
         for name, child in obj.items():
             if isinstance(child, (dict, list)):
                 k = key(name)
@@ -294,14 +369,18 @@ def walk(obj, file, locator, context, records, graph):
                 if k in {"items", "result", "results", "papers", "works", "records", "documents", "articles",
                          "literature", "entries", "nodes", "candidates", "reference", "references"}:
                     next_context["paper_container"] = True
-                if k in {"reference", "references", "referencedworks", "citedpapers", "citations", "citedby", "citingworks", "citingpapers"}:
-                    next_context.pop("state", None)
-                    if k in {"citations","citedby","citingworks","citingpapers"}:
-                        next_context["paper_container"] = True
+                if left is not None and right is not None and k in {"source","target","from","to","citing","cited"}:
+                    next_context.pop("state",None)
+                    next_context["reference_entry"] = True
+                if k in OUTGOING | INCOMING | WRAPPERS:
+                    if k in OUTGOING | INCOMING or context.get("reference_entry") or left is not None and right is not None:
+                        next_context.pop("state", None)
+                        next_context["reference_entry"] = True
+                    next_context["paper_container"] = True
                 if isinstance(obj.get("query"), str):
                     next_context["query"] = obj["query"]
                 # A record's metadata dictionaries are already interpreted above.
-                if candidate and k in {"reference", "references", "referencedworks", "citedpapers", "author", "authors", "authorships", "externalids", "identifiers",
+                if candidate and k in {"author", "authors", "authorships", "externalids", "identifiers",
                                         "concepts", "primarylocation", "abstractinvertedindex", "subject"}:
                     continue
                 walk(child, file, locator + "." + name, next_context, records, graph)
@@ -591,7 +670,7 @@ def load_pdf(path, file, records, graph, warnings, advisory_notes=None, digests=
         if abstract:
             advisory_notes.append(f"{file}: opening paragraph used as summary heuristic")
     full_text = "\n".join(f"[page:{i}]\n{page.strip()}" for i, page in enumerate(pages, 1))
-    body = full_text[:79999]
+    body = full_text[:200000]
     obj = {"title": title, "doi": identifier, "abstract": abstract[:2000],
            "authors": author,
            **{field: match.group(1) for field, pattern in REFERENCE_IDS.items() if (match := re.search(pattern, header))},
@@ -830,6 +909,13 @@ def identity_keys(record):
 
 
 def title_match(a, b):
+    def sequels(title):
+        return {m.group(1): m.group(2) for m in re.finditer(
+            r"\b(part|method|volume|edition|chapter|phase)\s+([ivxlcdm]+|\d+|one|two|three|four|five)\b", title.casefold())}
+    sa, sb = sequels(a["title"]), sequels(b["title"])
+    nums = dict(zip(("i","ii","iii","iv","v","one","two","three","four","five"), ("1","2","3","4","5")*2))
+    if any(nums.get(sa[k],sa[k]) != nums.get(sb[k],sb[k]) for k in sa.keys() & sb.keys()):
+        return False
     if not first_author(a) or first_author(a) != first_author(b):
         return False
     cross_version = preprint(a) != preprint(b)
@@ -841,7 +927,7 @@ def title_match(a, b):
         return False
     words_a, words_b = content_words(a["title"]), content_words(b["title"])
     overlap = len(words_a & words_b) / max(1, len(words_a | words_b))
-    similar = bool(title_keys(a["title"]) & title_keys(b["title"]))
+    similar = bool(title_keys(a["title"]) & title_keys(b["title"])) or bool(words_a and words_a == words_b)
     if cross_version:
         similar = similar or (len(words_a & words_b) >= 4 and overlap >= .85)
     disjoint = any(a.get(field) and b.get(field) and a[field] != b[field] for field in IDS)
@@ -857,7 +943,7 @@ def priority(record):
 
 
 FIELDS = ("title", "doi", "pmid", "pmcid", "arxiv_id", "authors", "year", "venue", "abstract",
-          "keywords", "type", "citation_count", "url", "open_access", "publication_status", "full_text_status")
+          "keywords", "type", "citation_count", "url", "open_access", "publication_status", "full_text_status", "reference_text")
 
 
 def merge(records):
@@ -928,10 +1014,13 @@ def merge(records):
             anchor = {k:source[k] for k in ("file","locator","database") if k in source}
             if field in source.get("field_paths",{}):
                 anchor["field_paths"] = {field:source["field_paths"][field]}
+            if source.get("title_from_reference") and field == "title":
+                anchor["title_from_reference"] = True
             return anchor
         for field in FIELDS:
             observed = []
-            for version in ordered:
+            field_order = sorted(ordered, key=lambda v: bool(v["sources"][0].get("title_from_reference"))) if field == "title" else ordered
+            for version in field_order:
                 value = version.get(field)
                 if value is not None and value != "" and value != [] and value != "unverified":
                     found = next((x for x in observed if x["value"] == value), None)
@@ -1012,8 +1101,8 @@ def compact_endpoint(value):
     if not isinstance(value, dict):
         return str(value)[:500]
     allowed = {"doi", "id", "title", "pmid", "pmcid", "paperid", "recordid", "workid",
-               "arxivid", "externalids", "identifiers", "citingpaper", "citedpaper",
-               "target", "citationtext", "unstructured", "articletitle", "key"}
+               "arxivid", "sourceid", "externalids", "identifiers", "citingpaper", "citedpaper",
+               "target", "database", "namespace", "citationtext", "referencetext", "unstructured", "articletitle", "key", "paper", "work"}
     return {k: (compact_endpoint(v) if isinstance(v, dict) else scalar(v)[:500])
             for k, v in value.items() if key(k) in allowed}
 
@@ -1129,6 +1218,8 @@ def extract(case_path, task, root, work, output):
         partial = make_partial_skeleton(case, schema, [{"file": Path(case_path).name}])
         write_json(target, partial)
         checkpoint_errors = validate_schema(partial, schema)
+        write_text(work / ".auto_draft_hash", hashlib.sha256(target.read_bytes()).hexdigest())
+    write_json(work / "case_contract.json", {"case_id":case.get("case_id",case.get("id","")), "output_contract":case.get("output_contract",{})})
     indexed = scan(root, work, (Path(case_path),Path(task)))
     if checkpoint_errors:
         indexed["advisory_notes"].append("Initial partial cannot satisfy every contract constraint without evidence; agent synthesis must resolve: " +
@@ -1150,11 +1241,15 @@ def extract(case_path, task, root, work, output):
         for entry in indexed["inventory"]:
             if entry["file"] == digest["file"]:
                 entry["page_count"] = digest["page_count"]
+    unique_edges = {}
     for edge in indexed["reference_graph"]:
-        edge["direction"] = "cited_by" if key(edge.get("direction")) in {"citedby","citations","citingworks"} else "cites"
+        edge["direction"] = direction(edge.get("direction"))
         edge["source"] = compact_endpoint(edge["source"])
         edge["target"] = compact_endpoint(edge["target"])
         edge["context"] = scalar(edge.get("context"))[:350]
+        signature = json.dumps([edge["source"], edge["target"], edge["direction"]], sort_keys=True, ensure_ascii=False)
+        unique_edges.setdefault(signature, edge)
+    indexed["reference_graph"] = list(unique_edges.values())
     diff = discrepancies(records, case)
     state = reconcile(works, indexed["inventory"])
     facts = {"case_id": case.get("case_id", case.get("id", "")),

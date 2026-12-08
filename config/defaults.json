@@ -1,5 +1,5 @@
 {
-  "version": "3.0",
+  "version": "4.0",
   "field_weights": {
     "title": 3.5,
     "abstract": 1.5,
@@ -19,7 +19,7 @@
     "b": 0.75
   },
   "limits": {
-    "pdf_text_chars": 80000,
+    "pdf_text_chars": 200000,
     "body_preview_chars": 1200,
     "snippet_chars": 350,
     "brief_bytes": 8192,

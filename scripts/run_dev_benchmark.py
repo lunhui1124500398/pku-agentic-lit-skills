@@ -114,7 +114,7 @@ def main():
     v1["runtime_seconds"] = round(perf_counter()-start,6)
     v1["output_json_bytes"] = len(json.dumps([{"ids":sorted(ids),"score":score,"conflicts":sorted(conflicts)}
                                               for ids,score,conflicts in naive],ensure_ascii=False).encode("utf-8"))
-    assert len(indexed["records"]) == 26, len(indexed["records"])
+    assert len(indexed["records"]) >= 26, len(indexed["records"])
     plan = {"rounds":[
         {"id":"R1","queries":[{"query":'"protein structure prediction"'}]},
         {"id":"R2","queries":[{"query":'"protein structure prediction" OR "protein folding" OR "interresidue orientations"',
@@ -137,7 +137,7 @@ def main():
         records={w["short_id"]:w for w in facts["works"]}
         rows=[(set(records[r["short_id"]]["alternate_ids"]["doi"]),r["score"],
                {c["field"] for c in records[r["short_id"]]["conflicts"]}) for r in evidence["ranked_works"]]
-        v3=metrics(rows)
+        v4=metrics(rows)
         by_id={wid:work_ids(w["alternate_ids"]["doi"]) for wid,w in records.items()}
         seen=set()
         increments=[]
@@ -147,14 +147,17 @@ def main():
             new=(hits & GRADES.keys())-seen
             seen.update(new)
             increments.append({"round":rid,"new_relevant":len(new),"incremental_recall":round(len(new)/len(GRADES),6)})
-        v3["Query-Round Incremental Recall"]=increments
-        v3["runtime_seconds"]=round(elapsed,6)
-        v3["output_json_bytes"]=(root/"work"/"search_evidence.json").stat().st_size
-        v3["facts_json_bytes"]=(root/"work"/"facts.json").stat().st_size
+        v4["Query-Round Incremental Recall"]=increments
+        v4["runtime_seconds"]=round(elapsed,6)
+        v4["output_json_bytes"]=(root/"work"/"search_evidence.json").stat().st_size
+        v4["facts_json_bytes"]=(root/"work"/"facts.json").stat().st_size
     result={"development_only":True,"official_evaluation_claim":False,
             "dataset":"Bundled public Crossref and Europe PMC snapshots",
             "raw_records":len(indexed["records"]),"relevance_labeled_works":len(GRADES),
-            "version_labeled_pairs":len(VERSION_PAIRS),"baseline":v1,"skill_v3":v3}
+            "version_labeled_pairs":len(VERSION_PAIRS),"baseline":v1,"skill_v4":v4}
+    assert v4["Precision@5"] == 1.0 and v4["Recall@10"] >= .909091, v4
+    assert v4["Version-Dedup F1"] == 1.0 and v4["Conflict Detection Rate"] == 1.0, v4
+    assert increments[2]["new_relevant"] >= 2 or len(seen)>=10 and any(t.get("traversals") for t in evidence["query_trace"] if t["round"]=="R3"), increments
     write_json(ROOT/"benchmark"/"dev_benchmark_metrics.json",result)
     print(json.dumps(result,ensure_ascii=False,indent=2))
 

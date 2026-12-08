@@ -12,11 +12,11 @@ if str(Path(__file__).resolve().parent) not in sys.path:
     sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from contract_tools import contract, read_json, validate_schema, write_json, key, child_path
-from extract_fact_pack import collect_ids, doi
-from run_search_engine import graph_links, endpoint_keys, identities
+from extract_fact_pack import collect_ids, doi, content_words, fingerprint, direction
+from run_search_engine import graph_links, endpoint_keys, identities, endpoint_resolver
 
 
-def audit(case, facts, result, size, report_present):
+def audit(case, facts, result, size, report_present, work_dir=None, input_root=None):
     errors = validate_schema(result, contract(case))
     warnings = []
     def fail(path, message):
@@ -27,12 +27,14 @@ def audit(case, facts, result, size, report_present):
     work_index = {w["short_id"]: w for w in works}
     links, _ = graph_links(works, facts["reference_graph"])
     verified = set()
+    resolve = endpoint_resolver(works)
     for edge in links:
         left = set(edge["source_record_ids"]) | endpoint_keys(edge["source"])
         right = set(edge["target_record_ids"]) | endpoint_keys(edge["target"])
         if edge.get("direction") == "cited_by":
             left, right = right, left
-        verified.update((a,b) for a in left for b in right)
+        if edge.get("direction") in {"cites","cited_by"}:
+            verified.update((a,b) for a in left for b in right)
 
     def lookup(value):
         if not isinstance(value, str):
@@ -46,13 +48,32 @@ def audit(case, facts, result, size, report_present):
         return None
 
     def endpoints(value):
-        values = endpoint_keys(value)
-        if isinstance(value, str) and value in work_index:
-            values.add(value)
-        for w in works:
-            if values & identities(w):
-                values.add(w["short_id"])
-        return values
+        return endpoint_keys(value) | set(resolve(value))
+
+    def locator_parts(locator):
+        locator = locator.strip()
+        if locator.startswith("#/"):
+            locator = locator[1:]
+        if locator.startswith("/"):
+            return [p.replace("~1","/").replace("~0","~") for p in locator[1:].split("/") if p]
+        if not locator.startswith("$"):
+            return None
+        return [next(v for v in m.groups() if v is not None) for m in
+                re.finditer(r"""\.([^./\[\]]+)|\[(\d+)\]|\["([^"]+)"\]|\['([^']+)'\]|/([^/.\[\]]+)""",locator[1:])]
+
+    def title_consistent(work, title):
+        observed = [work.get("title","")] + [v.get("title","") for v in work.get("versions",[])]
+        for conflict in work.get("conflicts",[]):
+            if conflict["field"]=="title":
+                observed.extend(v["value"] for v in conflict["values"])
+        files = {s["file"] for s in work["sources"]}
+        for d in facts["pdf_label_discrepancies"]:
+            if d["field"]=="title" and (d["file"] in files or d.get("label_file") in files):
+                observed.extend([d["pdf_value"],d["label_value"]])
+        a = content_words(title)
+        fp = fingerprint(title)
+        return any(t and (fp in fingerprint(t) or fingerprint(t) in fp or
+                          len(a & content_words(t))/max(1,len(a | content_words(t)))>=.35) for t in observed)
 
     if size > 500_000:
         fail("$", "result.json exceeds 500 KB")
@@ -96,9 +117,37 @@ def audit(case, facts, result, size, report_present):
                         anchor = entry
             for k in ("shortid","recordid","workid","doi"):
                 if k in normalized:
-                    candidate = normalized[k][1]
-                    matching = endpoints(candidate)
-                    work = next((w for w in works if w["short_id"] in matching), work)
+                    candidate = {k:normalized[k][1]}
+                    matching = resolve(candidate)
+                    identified = work_index.get(matching[0]) if len(matching)==1 else None
+                    if identified:
+                        work = identified
+                        if "title" in normalized and isinstance(normalized["title"][1],str) and normalized["title"][1] and not title_consistent(work,normalized["title"][1]):
+                            fail(path,"identifier and title refer to unrelated works")
+            locator = normalized.get("locator",("",""))[1]
+            if anchor and isinstance(locator,str):
+                file = anchor["file"]
+                page = re.match(r"page:\s*(\d+)",locator)
+                if page and file.startswith("pdf_texts/") and work_dir:
+                    try:
+                        pages = re.split(r"(?m)^\[page:(\d+)\]\s*\n", (Path(work_dir)/file).read_text(encoding="utf8"))
+                        contents = dict(zip(pages[1::2],pages[2::2]))
+                        text = contents.get(page.group(1),"")
+                        for field_name in ("snippet","excerpt"):
+                            snippet = normalized.get(field_name,("",""))[1]
+                            if isinstance(snippet,str) and snippet and " ".join(snippet.casefold().split()) not in " ".join(text.casefold().split()):
+                                fail(path,"verbatim snippet not found on specified PDF page")
+                    except OSError:
+                        fail(path,"cannot read anchored PDF text")
+                elif input_root and anchor.get("format")==".json" and (parts:=locator_parts(locator)) is not None:
+                    try:
+                        node = read_json(Path(input_root)/file)
+                        for part in parts:
+                            node = node[int(part)] if isinstance(node,list) else node[part]
+                    except (OSError,ValueError,TypeError,KeyError,IndexError):
+                        # Field path suffixes can denote derived metadata; a valid parent is sufficient.
+                        if not any(parts == locator_parts(s["locator"]) or parts == locator_parts(s["locator"] + "/" + f) for w in works for s in w["sources"] if s["file"]==file for f in ["",*s.get("field_paths",{}).values()]):
+                            warnings.append({"path": path, "warning": "unverified JSON locator"})
             if "caseid" in normalized and normalized["caseid"][1] != actual_id:
                 fail(child_path(path,normalized["caseid"][0]), f"expected case_id {actual_id!r}")
             if path == "$":
@@ -107,14 +156,21 @@ def audit(case, facts, result, size, report_present):
                         fail(child_path(path,normalized[name][0]), "must be non-empty; explain observed state or uncertainty")
             left = next((normalized[k][1] for k in ("source","citing","citingdoi","citingwork","citingpaper","sourceid","sourcedoi","sourcerecordids","from") if k in normalized), None)
             right = next((normalized[k][1] for k in ("target","cited","citeddoi","citedwork","citedpaper","targetid","targetdoi","targetrecordids","to") if k in normalized), None)
-            relation = str(normalized.get("relation", normalized.get("direction", ("","cites")))[1]).lower()
-            if left is not None and right is not None and (relation in {"cites","cited_by","citedby"} or edge_context):
+            relation = direction(normalized.get("relation", normalized.get("direction", ("","")))[1])
+            explicit = any(k in normalized for k in ("citing","cited","citingdoi","citeddoi","citingpaper","citedpaper"))
+            raw_relation = key(normalized.get("relation",normalized.get("direction",("","")))[1])
+            explicit = explicit or raw_relation not in {"","incoming","outgoing"} and relation!="undirected" or edge_context and relation!="undirected"
+            if not any(k in normalized for k in ("relation","direction")) and explicit:
+                relation = "cites"
+            multi = "hops" in normalized or isinstance(normalized.get("pathlength",("",0))[1],(int,float)) and normalized.get("pathlength",("",0))[1]>1
+            if left is not None and right is not None and explicit and not multi:
                 def many(x):
                     return set().union(*(endpoints(i) for i in x)) if isinstance(x,list) else endpoints(x)
                 a,b = many(left),many(right)
-                if relation in {"cited_by","citedby"}:
+                if relation == "cited_by":
                     a,b = b,a
-                if not any((x,y) in verified for x in a for y in b):
+                exact = any(e["direction"]==relation and e["source"]==left and e["target"]==right for e in links)
+                if relation != "undirected" and not exact and not any((x,y) in verified for x in a for y in b):
                     fail(path, "citation edge or direction not observed; copy an exact reference_graph edge")
             for k,v in value.items():
                 nk = key(k)
@@ -141,7 +197,7 @@ def audit(case, facts, result, size, report_present):
         elif isinstance(value,(str,int)) and not isinstance(value,bool):
             string = str(value)
             identifier_check(value,path,field)
-            if field=="doi" and string.strip().lower() not in {"","unknown","unavailable","n/a","none","null"} and not doi(string):
+            if field=="doi" and ".field_paths." not in path and string.strip().lower() not in {"","unknown","unavailable","n/a","none","null"} and not doi(string):
                 fail(path,"invalid DOI field; use an observed DOI or an explicit missing value")
             for match in re.finditer(r"(?i)\bpage\s*:\s*(\d+)", string):
                 if anchor is None and field in {"locator","page","anchor","sourceanchor"}:
@@ -205,7 +261,7 @@ def main():
             def nonfinite(value):
                 raise ValueError(f"non-finite JSON number {value}")
             result = json.loads(path.read_text(encoding="utf-8-sig"),object_pairs_hook=pairs,parse_constant=nonfinite)
-            report = audit(case,read_json(a.work/"facts.json"),result,size,(a.output/"report.md").is_file())
+            report = audit(case,read_json(a.work/"facts.json"),result,size,(a.output/"report.md").is_file(),a.work,a.case.parent)
     except (OSError, ValueError, TypeError, KeyError) as exc:
         report = {"valid":False,"errors":[{"path":"$","error":f"cannot audit input: {exc}"}],"warnings":[]}
     write_json(a.work/"audit_report.json",report)

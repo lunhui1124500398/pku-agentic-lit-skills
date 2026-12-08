@@ -141,10 +141,21 @@ def boolean_match(expression, fields):
         return False
 
 
-def identities(record):
-    values = [record.get("record_id"), record.get("title"), *record.get("source_ids", [])]
-    values.extend(v for entries in record.get("alternate_ids", {}).values() for v in entries)
-    return {fingerprint(text(v)) for v in values if v}
+ID_TYPES = {"doi":"doi","pmid":"pmid","pubmedid":"pmid","pmcid":"pmcid",
+            "arxiv":"arxiv","arxivid":"arxiv","id":"source_id","sourceid":"source_id",
+            "paperid":"source_id","recordid":"source_id","workid":"source_id","shortid":"source_id",
+            "title":"title","articletitle":"title"}
+
+
+def typed(kind, value):
+    normalized = doi(value) if kind == "doi" else fingerprint(text(value)) if kind == "title" else normalize(value)
+    if kind == "pmid":
+        normalized = re.sub(r"^(?:pmid:\s*|https?://pubmed\.ncbi\.nlm\.nih\.gov/)", "", normalized).strip("/")
+    elif kind == "pmcid":
+        normalized = re.sub(r"^pmcid:\s*", "", normalized).rstrip("/").rsplit("/",1)[-1]
+    elif kind == "arxiv":
+        normalized = re.sub(r"v\d+$", "", re.sub(r"^(?:arxiv:\s*|https?://arxiv\.org/abs/)", "", normalized))
+    return {(kind, normalized)} if normalized else set()
 
 
 def endpoint_keys(value):
@@ -152,31 +163,62 @@ def endpoint_keys(value):
         keys = set()
         for name, item in value.items():
             field = re.sub(r"[^a-z0-9]", "", name.lower())
-            if field in {"doi", "id", "title", "pmid", "pmcid", "paperid", "recordid", "workid", "arxivid"} and item:
-                keys.add(fingerprint(doi(item) or text(item)))
-            elif field in {"externalids", "identifiers", "citingpaper", "citedpaper", "target"}:
+            if field in ID_TYPES and item:
+                kind = ID_TYPES[field]
+                namespace = value.get("namespace") or value.get("database")
+                keys.update(typed(kind, text(namespace)+":"+text(item) if namespace and kind=="source_id" else item))
+            elif field in {"externalids", "identifiers", "citingpaper", "citedpaper", "paper", "work", "target"}:
                 keys.update(endpoint_keys(item))
         return keys
-    return {fingerprint(doi(value) or text(value))} if value else set()
+    if not value:
+        return set()
+    if doi(value):
+        return typed("doi", value)
+    raw = text(value)
+    for pattern, kind in [(r"(?i)PMID:\s*(\d+)", "pmid"), (r"(?i)(?:PMCID:\s*)?(PMC\d+)", "pmcid"),
+                          (r"(?i)arxiv:\s*(\S+)", "arxiv")]:
+        if match := re.fullmatch(pattern, raw):
+            return typed(kind, match.group(1))
+    # Untyped strings may be local IDs or titles, but never numeric global IDs.
+    return typed("source_id", raw) | (typed("title", raw) if not raw.isdecimal() else set())
 
 
-def graph_links(records, graph):
+def identities(record):
+    keys = endpoint_keys({k:record.get(k) for k in ("doi","pmid","pmcid","arxiv_id","title","record_id","short_id")})
+    for value in record.get("source_ids", []):
+        keys.update(typed("source_id", value))
+    for field, values in record.get("alternate_ids", {}).items():
+        for value in values:
+            keys.update(typed(ID_TYPES.get(field.replace("_",""),field), value))
+    for source in record.get("sources",[]):
+        if source.get("source_id") and source.get("database"):
+            keys.update(typed("source_id",source["database"]+":"+source["source_id"]))
+    for version in record.get("versions", []):
+        keys.update(typed("title", version.get("title")))
+    return keys
+
+
+def endpoint_resolver(records):
     index = {}
     for record in records:
         for identity in identities(record):
             index.setdefault(identity, set()).add(record["record_id"])
     def resolve_endpoint(endpoint):
-        matches = set()
-        if isinstance(endpoint, dict):
-            strong = {k: v for k, v in endpoint.items() if k.lower() != "title"}
-            matches = set().union(*(index.get(k, set()) for k in endpoint_keys(strong)))
+        keys = endpoint_keys(endpoint)
+        strong = {k for k in keys if k[0] != "title"}
+        matches = set().union(*(index.get(k, set()) for k in strong))
         if not matches:
-            matches = set().union(*(index.get(k, set()) for k in endpoint_keys(endpoint)))
-        if not matches and isinstance(endpoint, dict) and endpoint.get("citation_text"):
-            citation = fingerprint(endpoint["citation_text"])
+            matches = set().union(*(index.get(k, set()) for k in keys))
+        if not matches and isinstance(endpoint, dict):
+            citation = fingerprint(text(endpoint.get("citation_text") or endpoint.get("unstructured") or endpoint.get("reference_text")))
             matches = {r["record_id"] for r in records
                        if len(fingerprint(r["title"])) >= 20 and fingerprint(r["title"]) in citation}
         return sorted(matches) if len(matches) == 1 else []
+    return resolve_endpoint
+
+
+def graph_links(records, graph):
+    resolve_endpoint = endpoint_resolver(records)
     paths, contexts = [], {}
     for edge in graph:
         left = resolve_endpoint(edge.get("source"))
@@ -332,7 +374,7 @@ def index_works(facts, work):
                 if page:
                     per_field["body_text"].append(("".join(lines), file, "page:" + page))
         per_field["reference_context"] = [(text(e["context"]), e["provenance"]["file"], e["provenance"]["locator"])
-                                          for e in contexts.get(rid, []) if e.get("context")]
+                                          for e in contexts.get(rid, []) if e.get("context")] + list(sources_for(record, "reference_text"))
         anchors[rid] = per_field
         corpus[rid] = {f: "\n".join(dict.fromkeys(value for value, _, _ in values))
                        for f, values in per_field.items()}
@@ -353,6 +395,10 @@ def execute(facts, plan, work, synonyms=None):
     for fields in doc_counts.values():
         df.update(set().union(*(set(x) for x in fields.values())))
     average = {f: max(1, sum(sum(x[f].values()) for x in doc_counts.values()) / max(1, len(records))) for f in FIELDS}
+    # Parsed-only titles are useful recall evidence but less reliable than explicit titles.
+    confidence = {r["short_id"]: .25 if r["title"] and all(
+        not v.get("title") or all(s.get("title_from_reference") for s in v["sources"])
+        for v in r["versions"]) else 1.0 for r in records}
     rows = {r["short_id"]: {"short_id": r["short_id"], "score": 0.0,
                            "query_matches": [], "matched_evidence": [], "import_state": r["import_state"]}
             for r in records}
@@ -361,12 +407,14 @@ def execute(facts, plan, work, synonyms=None):
         rid = str(round_plan.get("id", f"R{index}"))
         before = set(seen)
         round_hits = set()
+        round_terms = set(terms(plan.get("research_question", "")))
         queries = round_plan.get("queries", [])
         queries = [queries] if isinstance(queries, str) else queries
         for i, query in enumerate(queries, 1):
             query = {"query": query} if isinstance(query, str) else query
             qid = str(query.get("id", f"{rid}Q{i}"))
             expression, lexical = expanded_query(query, synonyms, round_plan.get("expand_synonyms", index > 1))
+            round_terms.update(lexical)
             if expression:
                 literals = positive_literals(expression)
             else:
@@ -400,7 +448,7 @@ def execute(facts, plan, work, synonyms=None):
                         n = counts[word]
                         idf = math.log(1 + (len(records) - df[word] + .5) / (df[word] + .5))
                         score += weights[field] * idf * n * (k1+1) / (n + k1 * (1-b + b * length / average[field]))
-                score = round(score or .01, 6)
+                score = round((score or .01) * confidence[wid], 6)
                 row = rows[wid]
                 row["score"] = max(row["score"], score)
                 row["query_matches"].append({"round": rid, "query_id": qid, "matched_terms": sorted(found),
@@ -426,26 +474,45 @@ def execute(facts, plan, work, synonyms=None):
             seen.update(hits)
             round_hits.update(hits)
         if round_plan.get("follow_references"):
-            seeds = set(seen)
-            explicit = round_plan.get("seed_dois", []) + round_plan.get("seed_records", []) + round_plan.get("seed_works", [])
-            for seed in explicit:
-                seeds.update(r["short_id"] for r in records if identities(r) & endpoint_keys(seed))
-            added, traversals, rejected = set(), [], []
+            criteria = {**plan.get("filters", {}), **round_plan.get("filters", {})}
+            by_id = {r["short_id"]: r for r in records}
+            resolve = endpoint_resolver(records)
+            explicit = any(k in round_plan for k in ("seed_dois","seed_records","seed_works"))
+            if explicit:
+                seeds = set()
+                for field in ("seed_dois","seed_records","seed_works"):
+                    values = round_plan.get(field, [])
+                    for seed in values if isinstance(values,list) else [values]:
+                        seeds.update(resolve({"doi":seed} if field=="seed_dois" else seed))
+            else:
+                seeds = {r["short_id"] for r in sorted(rows.values(), key=lambda r: -r["score"])
+                         if r["score"] > 0 and r["short_id"] not in filtered_all and not filters(by_id[r["short_id"]], criteria)}
+                seeds = set(sorted(seeds,key=lambda w:(-rows[w]["score"],w))[:10])
+            seeds = {w for w in seeds if not filters(by_id[w], criteria)}
+            added, traversals, rejected, supporting = set(), [], [], {}
             for edge in graph:
+                if edge.get("direction") not in {"cites", "cited_by"}:
+                    continue
                 left, right = set(edge["source_record_ids"]), set(edge["target_record_ids"])
-                destinations = (right if left & seeds else set()) | (left if right & seeds else set())
-                for wid in sorted(destinations - seeds):
-                    rec = next(r for r in records if r["short_id"] == wid)
-                    reasons = filters(rec, {**plan.get("filters", {}), **round_plan.get("filters", {})})
-                    if reasons:
-                        rejected.append({"short_id": wid, "reasons": reasons})
-                        filtered_all.setdefault(wid, set()).update(reasons)
+                for origins, destinations in ((left & seeds,right),(right & seeds,left)):
+                    if not origins:
                         continue
-                    if wid not in added:
-                        rows[wid]["score"] = max(rows[wid]["score"], .25)
-                        rows[wid]["query_matches"].append({"round": rid, "query_id": "retained-reference", "score": .25})
-                    added.add(wid)
-                    traversals.append({"short_id": wid, "edge": edge})
+                    for wid in sorted(destinations - seeds):
+                        reasons = filters(by_id[wid], criteria)
+                        if reasons or wid in filtered_all:
+                            rejected.append({"short_id": wid, "reasons": reasons or sorted(filtered_all[wid])})
+                            filtered_all.setdefault(wid, set()).update(reasons)
+                            continue
+                        supporting.setdefault(wid,set()).update(origins)
+                        traversals.append({"short_id":wid,"seed_short_ids":sorted(origins),"edge":edge})
+            for wid, origins in supporting.items():
+                matched = sorted(t for t in round_terms if literal_match(t, corpus[wid]))
+                score = round(.35 + .10 * min(3,len(origins)) + .25 * len(matched),6)
+                rows[wid]["score"] = max(rows[wid]["score"],score)
+                rows[wid]["query_matches"].append({"round":rid,"query_id":"retained-reference","score":score,
+                    "matched_terms":matched,"seed_short_ids":sorted(origins),
+                    "directions":sorted({t["edge"]["direction"] for t in traversals if t["short_id"]==wid})})
+                added.add(wid)
             traces.append({"round": rid, "query_id": "retained-reference", "hits": sorted(added),
                            "hit_count": len(added), "new_count": len(added-seen), "filtered": rejected,
                            "seed_count": len(seeds), "traversals": traversals})
@@ -453,7 +520,16 @@ def execute(facts, plan, work, synonyms=None):
             round_hits.update(added)
         summaries.append({"round": rid, "hit_count": len(round_hits), "new_count": len(seen-before),
                           "cumulative_count": len(seen)})
-    ranked = sorted(rows.values(), key=lambda r: (-r["score"], int(r["short_id"][1:])))
+    for row in rows.values():
+        # Aggregate independent query rounds without counting synonyms/queries twice.
+        round_scores = {}
+        for match in row["query_matches"]:
+            r = match["round"]
+            round_scores[r] = max(round_scores.get(r,0),match["score"])
+        row["score"] = round(sum(round_scores.values()),6)
+        row["matched"] = row["score"] > 0
+        row["filtered_reasons"] = sorted(filtered_all.get(row["short_id"], []))
+    ranked = sorted(rows.values(), key=lambda r: (not (r["matched"] and not r["filtered_reasons"]), -r["score"], int(r["short_id"][1:])))
     for i, row in enumerate(ranked, 1):
         row["rank"] = i
     return {"ranked_works": ranked, "query_trace": traces, "round_summaries": summaries,
@@ -483,14 +559,18 @@ def search_brief(facts, evidence):
     return bounded_markdown(sections)
 
 
-def search(plan, work, output):
+def search(plan, work, output, case_path=None):
     work, output = Path(work), Path(output)
     facts = read_json(work / "facts.json")
     evidence = execute(facts, plan, work)
     write_json(work / "search_evidence.json", evidence)
     write_json(output / "query_trace.json", {"scope": "offline supplied corpus", "query_trace": evidence["query_trace"],
                                              "round_summaries": evidence["round_summaries"]})
-    write_text(work / "search_brief.md", search_brief(facts, evidence))
+    brief = search_brief(facts,evidence)
+    write_text(work / "search_brief.md", brief)
+    from contract_tools import write_auto_draft
+    case = read_json(case_path) if case_path and Path(case_path).exists() else read_json(work / "case_contract.json")
+    write_auto_draft(case, facts, evidence, work, output, brief)
     print(json.dumps({"round_summaries": evidence["round_summaries"], "ranked": len(evidence["ranked_works"])}))
     return evidence
 
@@ -511,7 +591,7 @@ def main():
         write_json(a.work / "query_plan.json", plan)
     else:
         parser.error("query plan missing; author it or use --auto-plan")
-    search(plan, a.work, a.output)
+    search(plan, a.work, a.output, a.case)
 
 
 if __name__ == "__main__":

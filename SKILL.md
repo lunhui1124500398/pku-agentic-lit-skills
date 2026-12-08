@@ -3,10 +3,9 @@ name: traceable-literature-search
 description: "Traceable offline academic literature search and screening with evidence, version-aware deduplication, local import reconciliation, and exact-contract synthesis. 可追溯离线学术文献检索、筛选、版本去重、增量导入核对与结构化结果审计。"
 ---
 
-# Traceable literature search v3
+# Traceable literature search v4
 
-Use the supplied offline case and documents. Each case defines its own exact output contract.
-Combine shell commands and targeted reads where possible (aim for 5-8 tool actions).
+Use the supplied offline case and its exact contract.
 
 ## 1. Extract the fact-pack
 
@@ -14,11 +13,9 @@ Run:
 ```sh
 python -I -X utf8 /skills/weekly-skill/scripts/extract_fact_pack.py
 ```
-Read `/input/case.json`, `/input/task.md` and `/app/work/fact_pack.md`.
-Check **Label vs PDF Discrepancies** first. Actual PDF content may contradict the label.
-The tool writes an early partial result, compact `facts.json`, and page-marked
-PDF text in `/app/work/pdf_texts/`. Review all supplied sources, including zero-hit works.
-The contract checklist is a guide. Read the actual schema in case.json.
+Read case.json, task.md and /app/work/fact_pack.md. Check **Label vs PDF
+Discrepancies** first. Inspect actual content. Extraction writes a partial
+checkpoint, facts.json and page-marked pdf_texts/. Review zero hits too.
 
 ## 2. Search in multiple rounds
 
@@ -35,26 +32,25 @@ Run:
 ```sh
 python -I -X utf8 /skills/weekly-skill/scripts/run_search_engine.py
 ```
-Read `/app/work/search_brief.md`. Inspect targeted pages in `pdf_texts/*.txt` and
-original supplied records for scientific screening, especially conflicts and gaps.
-R1 is precise, R2 adds spelling/abbreviation/bilingual terminology, R3 targets gaps and
-follow-on citations. Record exact local matches and limits. `--auto-plan` is a fallback.
+Read /app/work/search_brief.md and targeted source pages. R1 is precise; R2
+adds synonyms, abbreviations and translations; R3 explores gaps and directed
+links from top positive matches or explicit seeds.
+Search writes a complete provisional, schema-projected draft when feasible;
+custom agent results are never overwritten. `--auto-plan` is a fallback.
 
 ## 3. Synthesize the exact contract directly
 
-Write a short `/app/work/build_result.py` that loads `facts.json` and `search_evidence.json`
-and writes `/app/output/result.json` using the exact case-defined field names, types,
-required fields, nested structures, enumerations and additionalProperties constraints.
-Use `W1`, `W2`, etc. to join works to ranked evidence and traces. Copy deterministic
-records, identifier values, field/page evidence, query rounds, dedup clusters, edge
-directions and import states where the contract asks for them. Use your own scientific
-judgment to explain inclusion/exclusion/borderline decisions, subquestion coverage,
-conflicts and coverage gaps for every key paper. Review PDF/label discrepancies explicitly.
+Write /app/work/build_result.py. Join facts.json and search_evidence.json by
+short_id (W1, W2...). Write /app/output/result.json to the exact schema: fields,
+types, required, nested structures, enums and additionalProperties. Copy
+observed IDs, field/page evidence, traces, dedup, edge directions and import
+states. Explain inclusion, exclusion, borderline decisions, coverage gaps and
+conflicts with scientific judgment. Address PDF/label discrepancies.
 Do not infer novelty or library-new status from missing evidence. Never dump raw PDF
 text into JSON. Use bounded snippets with exact file and page locators.
-Write `/app/output/report.md` with the scientific rationale, limitations and sources,
-plus case-requested artifacts. Render a PNG/PDF preview if an Office/slide/diagram
-deliverable is requested. Run your builder. Python does not project the result schema.
+Write /app/output/report.md with rationale, limitations and sources, plus
+requested artifacts. Run your builder. Optionally use
+`contract_tools.save_verified_result` to audit before committing.
 
 ## 4. Audit and repair
 
